@@ -34,6 +34,18 @@
 			}
 		},
 		{
+			"path": "pages/recruitment/list",
+			"style": {
+				"navigationBarTitleText": "家长招募"
+			}
+		},
+		{
+			"path": "pages/recruitment/detail",
+			"style": {
+				"navigationBarTitleText": "招募详情"
+			}
+		},
+		{
 			"path": "uni_modules/uni-id-pages/pages/login/login-withpwd",
 			"style": {
 				"topWindow": false,

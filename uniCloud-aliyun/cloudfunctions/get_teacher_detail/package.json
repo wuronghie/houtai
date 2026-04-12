@@ -1,7 +1,0 @@
-{
-  "name": "get_teacher_detail",
-  "dependencies": {},
-  "extensions": {
-    "uni-cloud-jql": {}
-  }
-}

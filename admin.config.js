@@ -110,6 +110,17 @@ export default {
 				value: '/pages/coupon-activities/list'
 			}]
 		}, {
+			menu_id: "recruitment-admin",
+			text: '家长招募',
+			icon: 'admin-icons-table',
+			url: "",
+			children: [{
+				menu_id: "recruitment-list",
+				text: '招募列表',
+				icon: 'admin-icons-table',
+				value: '/pages/recruitment/list'
+			}]
+		}, {
 			menu_id: "demo",
 			text: '静态功能演示',
 			icon: 'admin-icons-kaifashili',
