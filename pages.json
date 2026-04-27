@@ -425,6 +425,30 @@
         "navigationBarTitleText": "用户优惠券"
     }
 }
+,{
+    "path": "pages/stats/overview",
+    "style": {
+        "navigationBarTitleText": "注册概览"
+    }
+}
+,{
+    "path": "pages/stats/users",
+    "style": {
+        "navigationBarTitleText": "用户明细统计"
+    }
+}
+,{
+    "path": "pages/stats/trend",
+    "style": {
+        "navigationBarTitleText": "趋势分析"
+    }
+}
+,{
+    "path": "pages/audit/teachers",
+    "style": {
+        "navigationBarTitleText": "教师审核"
+    }
+}
 ],
 	"subPackages": [{
 			"root": "pages/system",
@@ -446,6 +470,12 @@
 					"style": {
 						"navigationBarTitleText": "修改菜单",
 						"navigationStyle": "default"
+					}
+				},
+				{
+					"path": "menu/cleanup",
+					"style": {
+						"navigationBarTitleText": "菜单清理"
 					}
 				},
 				{

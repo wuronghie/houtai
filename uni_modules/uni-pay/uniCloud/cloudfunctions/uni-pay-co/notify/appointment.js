@@ -95,10 +95,10 @@ module.exports = async (obj) => {
         status: nextStatus
       };
 
-      console.log('[notify:appointment] 📝 准备更新预约（保证金）:', JSON.stringify(updateData, null, 2));
+      console.log('[notify:appointment] 📝 准备更新预约（信息费）:', JSON.stringify(updateData, null, 2));
 
       const updateResult = await db.collection('appointments').doc(appointment_id).update(updateData);
-      console.log('[notify:appointment] ✅ 更新预约成功（保证金）:', {
+      console.log('[notify:appointment] ✅ 更新预约成功（信息费）:', {
         appointment_id,
         updated: updateResult.updated,
         upserted: updateResult.upserted
@@ -115,7 +115,7 @@ module.exports = async (obj) => {
           });
         }
       } catch (convErr) {
-        console.error('[notify:appointment] 更新会话(保证金)失败:', convErr);
+        console.error('[notify:appointment] 更新会话(信息费)失败:', convErr);
       }
 
       try {

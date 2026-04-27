@@ -2,6 +2,7 @@ import App from './App'
 import store from './store'
 import plugin from './js_sdk/uni-admin/plugin'
 import messages from './i18n/index.js'
+import './common/admin-style.css'
 
 const lang = uni.getLocale()
 // #ifndef VUE3

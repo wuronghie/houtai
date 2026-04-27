@@ -129,10 +129,10 @@
       getOrderTypeText(type) {
         const typeMap = {
           'course_fee': '课程费',
-          'deposit': '保证金',
+          'deposit': '信息费',
           'trial': '试课',
           'regular': '正式课程',
-          'teacher_deposit': '教师保证金'
+          'teacher_deposit': '教师保证金（旧）'
         }
         return typeMap[type] || type
       },

@@ -25,7 +25,7 @@
             <uni-th align="center" sortable @sort-change="sortChange($event, 'parent_id')">家长</uni-th>
             <uni-th align="center" sortable @sort-change="sortChange($event, 'teacher_id')">教师</uni-th>
             <uni-th align="center" sortable @sort-change="sortChange($event, 'chat_enabled')">聊天开启</uni-th>
-            <uni-th align="center" sortable @sort-change="sortChange($event, 'teacher_deposit_paid')">教师保证金</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, 'teacher_deposit_paid')">教师信息费</uni-th>
             <uni-th align="center" filter-type="select" :filter-data="options.filterData.status_localdata" @filter-change="filterChange($event, 'status')">状态</uni-th>
             <uni-th align="center">操作</uni-th>
           </uni-tr>

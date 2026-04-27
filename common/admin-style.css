@@ -1,0 +1,268 @@
+/**
+ * 后台管理公共样式
+ * 适用于所有自建管理页面，统一视觉风格
+ */
+
+/* ============ 页面容器 ============ */
+.admin-page {
+	padding: 16px 20px 40px;
+}
+
+.admin-page-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16px 20px;
+	background: #fff;
+	border-bottom: 1px solid #f0f0f0;
+}
+
+.admin-page-title-group {
+	display: flex;
+	flex-direction: column;
+}
+
+.admin-page-title {
+	font-size: 18px;
+	font-weight: 600;
+	color: #222;
+	line-height: 1.4;
+}
+
+.admin-page-sub {
+	margin-top: 4px;
+	font-size: 12px;
+	color: #999;
+}
+
+.admin-page-actions {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+/* ============ 通用卡片 ============ */
+.admin-card {
+	background: #fff;
+	border-radius: 10px;
+	border: 1px solid #f0f0f0;
+	padding: 16px 20px;
+	margin-bottom: 16px;
+}
+
+.admin-card-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 14px;
+}
+
+.admin-card-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: #333;
+}
+
+.admin-card-sub {
+	font-size: 12px;
+	color: #999;
+	margin-top: 4px;
+}
+
+/* ============ 筛选条 ============ */
+.admin-filter-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+	align-items: center;
+	padding: 14px 16px;
+	background: #fff;
+	border: 1px solid #f0f0f0;
+	border-radius: 10px;
+	margin-bottom: 16px;
+}
+
+.admin-filter-label {
+	font-size: 13px;
+	color: #666;
+	margin-right: 4px;
+}
+
+.admin-tab-pill {
+	padding: 6px 14px;
+	font-size: 13px;
+	border-radius: 999px;
+	background: #f0f0f0;
+	color: #666;
+	cursor: pointer;
+	transition: background 0.2s, color 0.2s;
+	user-select: none;
+}
+
+.admin-tab-pill:hover {
+	background: #e5e9f2;
+}
+
+.admin-tab-pill.active {
+	background: #2979ff;
+	color: #fff;
+}
+
+/* ============ 指标卡（通用尺寸） ============ */
+.admin-metric-row {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.admin-metric-row-4 {
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.admin-metric-row-3 {
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.admin-metric {
+	padding: 16px 18px;
+	border-radius: 10px;
+	background: #fff;
+	border: 1px solid #f0f0f0;
+	position: relative;
+	overflow: hidden;
+}
+
+.admin-metric-primary::before,
+.admin-metric-success::before,
+.admin-metric-warning::before,
+.admin-metric-info::before,
+.admin-metric-danger::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 4px;
+	height: 100%;
+}
+
+.admin-metric-primary::before { background: #2979ff; }
+.admin-metric-success::before { background: #19be6b; }
+.admin-metric-warning::before { background: #ff9500; }
+.admin-metric-info::before { background: #1fc6e5; }
+.admin-metric-danger::before { background: #dd524d; }
+
+.admin-metric-label {
+	font-size: 12px;
+	color: #999;
+	margin-bottom: 8px;
+	display: block;
+}
+
+.admin-metric-value {
+	font-size: 24px;
+	font-weight: 700;
+	color: #222;
+	line-height: 1.2;
+	display: block;
+	font-family: "DIN", "Helvetica Neue", Arial, sans-serif;
+}
+
+.admin-metric-sub {
+	margin-top: 6px;
+	font-size: 12px;
+	color: #999;
+	display: block;
+}
+
+/* ============ 审核状态徽章 ============ */
+.audit-badge {
+	display: inline-block;
+	padding: 3px 10px;
+	border-radius: 4px;
+	font-size: 12px;
+	line-height: 1.4;
+	font-weight: 500;
+}
+
+.audit-badge-pending {
+	background: #fff7e6;
+	color: #ff9500;
+	border: 1px solid #ffe7ba;
+}
+
+.audit-badge-approved {
+	background: #f0f9eb;
+	color: #19be6b;
+	border: 1px solid #c8e6b2;
+}
+
+.audit-badge-rejected {
+	background: #fef0f0;
+	color: #dd524d;
+	border: 1px solid #fbc4c4;
+}
+
+.audit-badge-closed {
+	background: #f5f5f5;
+	color: #999;
+	border: 1px solid #e5e5e5;
+}
+
+/* ============ 空态 ============ */
+.admin-empty {
+	padding: 40px 0;
+	text-align: center;
+	color: #bbb;
+	font-size: 13px;
+}
+
+/* ============ 颜色辅助类 ============ */
+.admin-text-primary { color: #2979ff; }
+.admin-text-success { color: #19be6b; }
+.admin-text-warning { color: #ff9500; }
+.admin-text-danger { color: #dd524d; }
+.admin-text-muted { color: #999; }
+
+/* ============ 按钮间距 ============ */
+.admin-btn-group {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+/* ============ 图表容器 ============ */
+.admin-chart-box {
+	min-height: 280px;
+	position: relative;
+}
+
+.admin-chart-box-sm {
+	min-height: 220px;
+}
+
+/* ============ 自适应 ============ */
+@media (max-width: 1400px) {
+	.admin-metric-row {
+		grid-template-columns: repeat(3, 1fr);
+	}
+}
+
+@media (max-width: 1000px) {
+	.admin-metric-row,
+	.admin-metric-row-4,
+	.admin-metric-row-3 {
+		grid-template-columns: repeat(2, 1fr);
+	}
+}
+
+@media (max-width: 600px) {
+	.admin-page {
+		padding: 12px;
+	}
+	.admin-metric-row,
+	.admin-metric-row-4,
+	.admin-metric-row-3 {
+		grid-template-columns: 1fr;
+	}
+}

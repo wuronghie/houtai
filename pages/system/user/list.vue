@@ -22,6 +22,16 @@
 				<!-- #endif -->
 			</view>
 		</view>
+		<view class="quick-view-bar">
+			<text class="quick-view-label">快捷视图：</text>
+			<text
+				v-for="view in quickViews"
+				:key="view.value"
+				class="quick-view-pill"
+				:class="{ active: activeQuickView === view.value }"
+				@click="switchQuickView(view.value)"
+			>{{ view.label }}</text>
+		</view>
 		<view class="summary-bar">
 			<view class="summary-item">
 				<text class="summary-label">当前页</text>
@@ -75,7 +85,12 @@
 					</uni-tr>
 					<uni-tr v-for="(item,index) in data" :key="index">
 						<uni-td align="left">
-							<view class="cell-main">{{ item.nickname || item.username || '微信用户' }}</view>
+							<view class="cell-main">
+								<text>{{ item.nickname || item.username || '微信用户' }}</text>
+								<text v-if="item.gender === 1" class="gender-chip male">男</text>
+								<text v-else-if="item.gender === 2" class="gender-chip female">女</text>
+								<text v-else class="gender-chip unknown">性别未填</text>
+							</view>
 							<view class="cell-sub">ID：{{ item._id }}</view>
 							<view class="cell-sub" v-if="item.username">用户名：{{ item.username }}</view>
 						</uni-td>
@@ -92,11 +107,17 @@
 						<uni-td align="center">
 							<uni-tag :type="getStatusTagType(item.status)" size="small" :text="item.status_text"></uni-tag>
 						</uni-td>
-						<uni-td align="left">
-							<view class="cell-main">{{ item.mobile || '-' }}</view>
-							<view class="cell-sub">微信号：{{ getWechatText(item) }}</view>
-							<view class="cell-sub">{{ item.email || '未填写邮箱' }}</view>
-						</uni-td>
+					<uni-td align="left">
+						<view v-if="item.mobile_display && item.mobile_display !== '-'" class="cell-main mobile-line">
+							<text class="mobile-val">{{ item.mobile_display }}</text>
+							<text class="copy-btn" @click.stop="copyText(item.mobile_display, '手机号')">复制</text>
+							<text class="copy-btn call-btn" @click.stop="callMobile(item.mobile_display)">拨号</text>
+						</view>
+						<view v-else class="cell-main mobile-line">
+							<text class="mobile-empty">手机号：未填写</text>
+						</view>
+						<view class="cell-sub">{{ item.email || '未填写邮箱' }}</view>
+					</uni-td>
 						<uni-td align="center">{{ item.role_display || '-' }}</uni-td>
 						<uni-td align="center">
 							<block v-for="(tag,tagIndex) in item.tags" :key="tagIndex">
@@ -120,11 +141,19 @@
 							<uni-dateformat :threshold="[0, 0]" :date="item.register_date"></uni-dateformat>
 						</uni-td>
 						<uni-td align="center">
-							<view class="uni-group">
+							<view class="uni-group action-btns">
 								<button @click="navigateTo('./detail?id=' + item._id, false)" class="uni-button" size="mini"
-									type="default">查看详情</button>
+									type="default">详情</button>
 								<button @click="navigateTo('./edit?id=' + item._id, false)" class="uni-button" size="mini"
 									type="primary">{{ $t('common.button.edit') }}</button>
+								<button
+									v-if="Number(item.status) === 0"
+									@click="toggleStatus(item)"
+									class="uni-button" size="mini" type="warn">禁用</button>
+								<button
+									v-else-if="Number(item.status) === 1"
+									@click="toggleStatus(item)"
+									class="uni-button" size="mini" type="primary">启用</button>
 								<button @click="confirmDelete(item._id)" class="uni-button" size="mini"
 									type="warn">{{ $t('common.button.delete') }}</button>
 							</view>
@@ -202,6 +231,17 @@
 				managerTags: [],
 				queryTagid: '',
 				queryUserId: '',
+				activeQuickView: 'all',
+				quickViews: [
+					{ label: '全部', value: 'all' },
+					{ label: '家长', value: 'parent' },
+					{ label: '教师', value: 'teacher' },
+					{ label: '后台账号', value: 'admin' },
+					{ label: '已禁用', value: 'disabled' },
+					{ label: '近 30 天注册', value: 'recent30' },
+					{ label: '7 天未登录', value: 'inactive7' }
+				],
+				quickViewWhere: '',
 				options: {
 					pageSize,
 					pageCurrent,
@@ -261,13 +301,17 @@
 					"filename": "uni-id-users.xls",
 					"type": "xls",
 					"fields": {
+						"用户ID": "_id",
+						"昵称": "nickname",
 						"用户名": "username",
-						"手机号码": "mobile",
-						"微信号": "wechat_display",
-						"用户状态": "status",
+						"账号类型": "user_type",
+					"联系手机号": "mobile_display",
+					"账号手机号": "mobile",
+						"用户状态": "status_text",
 						"邮箱": "email",
-						"角色": "role",
-						"last_login_date": "last_login_date"
+						"角色": "role_display",
+						"注册时间": "register_date",
+						"最近登录": "last_login_date"
 					}
 				},
 				exportExcelData: [],
@@ -352,14 +396,53 @@
 				}
 				return typeMap[Number(status)] || 'default'
 			},
+			getGenderText(gender) {
+				if (gender === 1 || gender === '1' || gender === 'male') return '男'
+				if (gender === 2 || gender === '2' || gender === 'female') return '女'
+				return ''
+			},
 			resolveDisplayName(user = {}) {
 				if (!user) return ''
 				const parentInfo = user.parent_info || {}
 				return parentInfo.real_name || user.nickname || user.username || user._id || ''
 			},
-			getWechatText(user = {}) {
+			getMobileText(user = {}) {
+				// 联系手机号优先级：家长填写的 phone > 教师填写的 contact_mobile > uni-id 绑定的 mobile
 				const parentInfo = user.parent_info || {}
-				return parentInfo.contact_wechat || '-'
+				if (user.user_type === '家长') {
+					return parentInfo.phone || user.mobile || '-'
+				}
+				if (user.user_type === '老师') {
+					return user.teacher_mobile || user.mobile || parentInfo.phone || '-'
+				}
+				return user.mobile || parentInfo.phone || '-'
+			},
+			callMobile(mobile) {
+				if (!mobile || mobile === '-') return
+				// H5 端直接跳 tel:；其它端降级为复制
+				// #ifdef H5
+				window.location.href = 'tel:' + mobile
+				return
+				// #endif
+				// #ifndef H5
+				uni.setClipboardData({
+					data: String(mobile),
+					success: () => uni.showToast({ title: '手机号已复制', icon: 'success' }),
+					fail: () => uni.showToast({ title: '复制失败', icon: 'none' })
+				})
+				// #endif
+			},
+			copyText(value, label) {
+				if (!value || value === '-') return
+				uni.setClipboardData({
+					data: String(value),
+					success: () => {
+						uni.showToast({ title: (label || '') + '已复制', icon: 'success' })
+					},
+					fail: () => {
+						uni.showToast({ title: '复制失败', icon: 'none' })
+					}
+				})
 			},
 			getProfileSummary(item) {
 				if (!item) {
@@ -368,8 +451,10 @@
 				const parentInfo = item.parent_info || {}
 				if (item.user_type === '家长') {
 					const title = parentInfo.real_name || parentInfo.student_name || '未完善家长资料'
+					const studentGenderText = this.getGenderText(parentInfo.student_gender)
 					const detailParts = [
 						parentInfo.student_name ? `学生：${parentInfo.student_name}` : '',
+						studentGenderText ? `性别：${studentGenderText}` : '',
 						parentInfo.student_grade ? `年级：${parentInfo.student_grade}` : '',
 						parentInfo.subject ? `科目：${parentInfo.subject}` : ''
 					].filter(Boolean)
@@ -408,6 +493,35 @@
 					this.exportExcelData = data
 				}
 
+			const teacherMobileMap = {}
+			const enrichTeacherContact = () => {
+			const teacherIds = data
+				.filter(item => item.user_type === '老师')
+				.map(item => item._id)
+			if (!teacherIds.length) return Promise.resolve()
+			return db.collection('teacher-profiles')
+				.where({ teacher_id: db.command.in(teacherIds) })
+				.field('teacher_id,contact_mobile')
+				.limit(teacherIds.length)
+				.get()
+				.then(res => {
+					this.getResultList(res).forEach(p => {
+						if (p && p.teacher_id && p.contact_mobile) {
+							teacherMobileMap[p.teacher_id] = p.contact_mobile
+						}
+					})
+					data.forEach(item => {
+						if (item.user_type === '老师') {
+							item.teacher_mobile = teacherMobileMap[item._id] || ''
+						}
+						item.mobile_display = this.getMobileText(item)
+					})
+				})
+				.catch(err => {
+					console.warn('[system-user.list] 加载教师联系方式失败', err)
+				})
+		}
+
 				const formatData = () => {
 					if (!data || !Array.isArray(data)) {
 						console.warn('[system-user.list] formatData: data is not an array', data)
@@ -432,10 +546,9 @@
 						} else if (typeof item.role === 'string' && item.role) {
 							roleNames = [item.role]
 						}
-						item.role_display = roleNames.join('、') || '-'
-						item.wechat_display = this.getWechatText(item)
+					item.role_display = roleNames.join('、') || '-'
 
-						// 计算账号类型：家长 / 老师 / 后台账号
+					// 计算账号类型：家长 / 老师 / 后台账号
 						// 由于当前业务中，大部分未标注角色的账号实际上是老师，这里将默认类型设为“老师”
 						let userType = '老师'
 						const roleStr = item.role_display || ''
@@ -446,10 +559,11 @@
 						} else if (roleStr.includes('parent') || roleStr.includes('家长') || (item.parent_info && item.parent_info.real_name)) {
 							userType = '家长'
 						}
-						item.user_type = userType
-						item.status_text = this.getStatusText(item.status)
-						// 确保 profile_summary 总是被设置
-						item.profile_summary = this.getProfileSummary(item) || { title: '-', desc: '-' }
+					item.user_type = userType
+					item.status_text = this.getStatusText(item.status)
+					item.mobile_display = this.getMobileText(item)
+					// 确保 profile_summary 总是被设置
+					item.profile_summary = this.getProfileSummary(item) || { title: '-', desc: '-' }
 						const inviterId = Array.isArray(item.inviter_uid) && item.inviter_uid.length ? item.inviter_uid[0] : ''
 						item.inviter_display = inviterId
 							? (this.resolveDisplayName(inviterMap[inviterId]) || inviterId)
@@ -491,15 +605,15 @@
 						.catch(err => {
 							console.error('[system-user.list] 查询邀请人信息失败:', err)
 						})
-						.finally(() => {
-							formatData()
-							finishLoad()
-						})
-					return
-				}
-				formatData()
-				finishLoad()
-			},
+					.finally(() => {
+						formatData()
+						enrichTeacherContact().then(finishLoad)
+					})
+				return
+			}
+			formatData()
+			enrichTeacherContact().then(finishLoad)
+		},
 			changeSize(pageSize) {
 				this.options.pageSize = pageSize
 				this.options.pageCurrent = 1
@@ -515,31 +629,91 @@
 			},
 			getWhere() {
 				const query = this.query.trim()
-				if (!query) {
-					return ''
+				const parts = []
+				if (query) {
+					const queryRe = new RegExp(query, 'i')
+					parts.push(db.command.or(
+						dbSearchFields.map(name => ({ [name]: queryRe }))
+					))
 				}
-				const queryRe = new RegExp(query, 'i')
-
-				console.log(
-					JSON.stringify(
-						db.command.or(
-							dbSearchFields.map(name => {
-								return {
-									[name]: queryRe
-								}
-							})
-						)
-					)
-				)
-
-				return db.command.or(
-					dbSearchFields.map(name => {
-						return {
-							[name]: queryRe
-						}
+				if (this.quickViewWhere) {
+					parts.push(this.quickViewWhere)
+				}
+				if (!parts.length) return ''
+				if (parts.length === 1) return parts[0]
+				return db.command.and(parts)
+			},
+			buildQuickViewWhere(view) {
+				const cmd = db.command
+				const DAY_MS = 24 * 60 * 60 * 1000
+				const now = Date.now()
+				if (view === 'parent') {
+					return cmd.or([
+						{ 'parent_info.real_name': cmd.neq('') },
+						{ 'parent_info.student_name': cmd.neq('') }
+					])
+				}
+				if (view === 'teacher') {
+					return cmd.and([
+						cmd.or([
+							{ 'parent_info.real_name': cmd.in(['', null]) },
+							{ 'parent_info.real_name': cmd.exists(false) }
+						]),
+						{ role: cmd.nin(['admin']) }
+					])
+				}
+				if (view === 'admin') {
+					return { role: 'admin' }
+				}
+				if (view === 'disabled') {
+					return { status: 1 }
+				}
+				if (view === 'recent30') {
+					return { register_date: cmd.gte(now - 30 * DAY_MS) }
+				}
+				if (view === 'inactive7') {
+					return cmd.or([
+						{ last_login_date: cmd.exists(false) },
+						{ last_login_date: cmd.lt(now - 7 * DAY_MS) }
+					])
+				}
+				return ''
+			},
+			switchQuickView(value) {
+				this.activeQuickView = value
+				this.quickViewWhere = value === 'all' ? '' : this.buildQuickViewWhere(value)
+				this.userTypeFilter = ''
+				this.where = this.getWhere()
+				this.$nextTick(() => this.loadData())
+			},
+			async toggleStatus(item) {
+				const target = Number(item.status) === 0 ? 1 : 0
+				const verb = target === 1 ? '禁用' : '启用'
+				const confirmed = await new Promise(resolve => {
+					uni.showModal({
+						title: '确认' + verb,
+						content: `确认${verb}用户「${item.nickname || item.username || item._id}」？`,
+						success: r => resolve(r.confirm),
+						fail: () => resolve(false)
 					})
-				)
-				return dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ')
+				})
+				if (!confirmed) return
+				try {
+					const res = await db.collection('uni-id-users').doc(item._id).update({ status: target })
+					const updated = res.updated || (res.result && res.result.updated) || 0
+					if (updated > 0) {
+						uni.showToast({ title: verb + '成功', icon: 'success' })
+						this.loadData(false)
+					} else {
+						uni.showToast({ title: '未更新任何数据', icon: 'none' })
+					}
+				} catch (e) {
+					uni.showModal({
+						title: '操作失败',
+						content: e.message || e.errMsg || '未知错误',
+						showCancel: false
+					})
+				}
 			},
 			search() {
 				const newWhere = this.getWhere()
@@ -686,11 +860,49 @@
 </script>
 
 <style lang="scss">
+	.quick-view-bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 15px 0;
+	}
+
+	.quick-view-label {
+		font-size: 13px;
+		color: #666;
+	}
+
+	.quick-view-pill {
+		padding: 5px 14px;
+		font-size: 13px;
+		border-radius: 999px;
+		background: #f0f2f5;
+		color: #555;
+		cursor: pointer;
+		transition: background 0.2s, color 0.2s;
+		user-select: none;
+	}
+
+	.quick-view-pill:hover {
+		background: #e4e7ed;
+	}
+
+	.quick-view-pill.active {
+		background: #2979ff;
+		color: #fff;
+	}
+
+	.action-btns {
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
 	.summary-bar {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
-		padding: 0 15px 12px;
+		padding: 10px 15px 12px;
 	}
 
 	.summary-item {
@@ -734,12 +946,80 @@
 		word-break: break-all;
 	}
 
+	.gender-chip {
+		display: inline-block;
+		margin-left: 6px;
+		padding: 1px 6px;
+		border-radius: 10px;
+		font-size: 11px;
+		line-height: 1.5;
+		font-weight: 500;
+		vertical-align: middle;
+	}
+
+	.gender-chip.male {
+		background: #e6f4ff;
+		color: #1677ff;
+		border: 1px solid #b3d8ff;
+	}
+
+	.gender-chip.female {
+		background: #fff0f6;
+		color: #eb2f96;
+		border: 1px solid #ffadd2;
+	}
+
+	.gender-chip.unknown {
+		background: #f5f5f5;
+		color: #999;
+		border: 1px solid #e5e5e5;
+	}
+
 	.cell-sub {
 		margin-top: 4px;
 		color: #999;
 		font-size: 12px;
 		line-height: 1.4;
 		word-break: break-all;
+	}
+
+	.mobile-line {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.mobile-val {
+		color: #222;
+		font-weight: 500;
+		font-family: Menlo, Consolas, monospace;
+		font-size: 14px;
+	}
+
+	.mobile-empty {
+		color: #bbb;
+	}
+
+	.call-btn {
+		color: #19be6b !important;
+		border-color: #19be6b !important;
+	}
+
+	.copy-btn {
+		margin-left: 4px;
+		padding: 0 6px;
+		font-size: 11px;
+		color: #2979ff;
+		border: 1px solid #2979ff;
+		border-radius: 3px;
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.copy-btn:hover {
+		background: #2979ff;
+		color: #fff;
 	}
 
 	.tags-manager {

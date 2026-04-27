@@ -7,13 +7,16 @@
       <text>未找到退款申请</text>
     </view>
     <view v-else>
-      <!-- 调试信息 -->
-      <view class="debug-info" style="padding: 20rpx; background: #f5f5f5; margin-bottom: 20rpx; font-size: 24rpx; color: #666; border-radius: 8rpx;">
-        <text style="display: block; margin-bottom: 10rpx; font-weight: bold;">调试信息：</text>
-        <text style="display: block;">退款状态: {{ refundData.status }}</text>
-        <text style="display: block;">教师审核状态: {{ refundData.teacher_review_status || '无' }}</text>
-        <text style="display: block;">教师: {{ teacherName || refundData.teacher_id || '无' }}</text>
-        <text style="display: block; color: #f56c6c; font-weight: bold;">可审核: {{ canReview ? '是' : '否' }}</text>
+      <!-- 审核流程提示 -->
+      <view class="review-flow-card" :class="{ 'is-blocked': !canReview && isRefundReviewPending }">
+        <view class="flow-main">
+          <text class="flow-title">{{ canReview ? '平台可审核' : reviewStatusTitle }}</text>
+          <text class="flow-desc">{{ reviewStatusDesc }}</text>
+        </view>
+        <view class="flow-tags">
+          <text class="flow-tag">退款：{{ getStatusText(refundData.status) }}</text>
+          <text class="flow-tag" :class="getReviewStatusClass(refundData.teacher_review_status)" v-if="refundData.teacher_review_status">教师：{{ getReviewStatusText(refundData.teacher_review_status) }}</text>
+        </view>
       </view>
       
       <!-- 退款申请信息 -->
@@ -167,6 +170,14 @@
           </view>
         </uni-card>
       </view>
+      <view v-else-if="isRefundReviewPending" class="review-waiting">
+        <uni-card title="平台审核暂不可操作" :is-shadow="false" is-full>
+          <view class="waiting-box">
+            <text class="waiting-title">{{ reviewStatusTitle }}</text>
+            <text class="waiting-desc">{{ reviewStatusDesc }}</text>
+          </view>
+        </uni-card>
+      </view>
       
       <!-- 已审核状态提示 -->
       <view v-else-if="refundData && (refundData.status === 'success' || refundData.status === 'rejected')" class="reviewed-status">
@@ -210,13 +221,37 @@
       }
     },
     computed: {
+      isRefundReviewPending() {
+        return this.refundData && ['pending', 'processing'].includes(this.refundData.status)
+      },
+      isTeacherReviewPending() {
+        return this.refundData && this.refundData.teacher_review_status === 'pending'
+      },
       canReview() {
         if (!this.refundData) {
           return false
         }
-        
-        // 只有状态为 pending 或 processing 的才能进行平台审核
-        return ['pending', 'processing'].includes(this.refundData.status)
+        // 只有退款单待平台处理，且教师已处理/无需教师处理时，平台才显示审核按钮
+        if (!this.isRefundReviewPending) return false
+        return this.refundData.teacher_review_status !== 'pending'
+      },
+      reviewStatusTitle() {
+        if (!this.refundData) return '未找到退款申请'
+        if (this.canReview) return '平台可审核'
+        if (this.isTeacherReviewPending) return '等待教师先处理'
+        if (this.refundData.status === 'success' || this.refundData.status === 'completed') return '退款已完成'
+        if (this.refundData.status === 'rejected') return '退款已驳回'
+        return '暂不可审核'
+      },
+      reviewStatusDesc() {
+        if (!this.refundData) return ''
+        if (this.canReview) return '教师已处理或无需教师处理，平台可进行最终审核。'
+        if (this.isTeacherReviewPending) {
+          return `该异常退款需教师先处理，当前教师${this.teacherName ? '「' + this.teacherName + '」' : ''}尚未给出审核意见，平台暂不能通过/驳回。`
+        }
+        if (this.refundData.status === 'success' || this.refundData.status === 'completed') return '该退款申请已经完成处理，无需再次审核。'
+        if (this.refundData.status === 'rejected') return '该退款申请已被驳回，无需再次审核。'
+        return '当前状态不满足平台审核条件，请刷新后再试。'
       },
       refundAmount() {
         if (!this.refundData) return '0.00'
@@ -388,6 +423,14 @@
       },
       async handleReview(action) {
         if (!this.refundData) return
+        if (!this.canReview) {
+          uni.showModal({
+            title: '暂不可审核',
+            content: this.reviewStatusDesc || '当前退款状态不满足平台审核条件',
+            showCancel: false
+          })
+          return
+        }
         
         const actionText = action === 'approve' ? '通过' : '驳回'
         const confirmContent = action === 'approve' 
@@ -527,16 +570,17 @@
       getOrderTypeText(type) {
         const typeMap = {
           'course_fee': '课程费',
-          'deposit': '保证金',
+          'deposit': '信息费',
           'trial': '试课',
           'regular': '正式课程',
-          'teacher_deposit': '教师保证金'
+          'teacher_deposit': '教师保证金（旧）'
         }
         return typeMap[type] || type
       },
       getAppointmentStatusText(status) {
         const statusMap = {
           'contact_request': '联系请求',
+          'trial_invited': '试课邀请',
           'pending_payment': '待支付',
           'pending_confirm': '待确认',
           'confirmed': '已确认',
@@ -552,6 +596,7 @@
       getAppointmentStatusClass(status) {
         const classMap = {
           'pending_payment': 'status-pending',
+          'trial_invited': 'status-info',
           'pending_confirm': 'status-warning',
           'confirmed': 'status-success',
           'in_progress': 'status-info',
@@ -582,6 +627,60 @@
     text-align: center;
     padding: 100rpx 0;
     color: #999;
+  }
+
+  .review-flow-card {
+    display: flex;
+    justify-content: space-between;
+    gap: 20rpx;
+    padding: 22rpx 24rpx;
+    margin-bottom: 20rpx;
+    background: #f0f9ff;
+    border: 1rpx solid #bae6fd;
+    border-left: 8rpx solid #409eff;
+    border-radius: 12rpx;
+  }
+
+  .review-flow-card.is-blocked {
+    background: #fff7ed;
+    border-color: #fed7aa;
+    border-left-color: #e6a23c;
+  }
+
+  .flow-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8rpx;
+  }
+
+  .flow-title {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: #1f2937;
+  }
+
+  .flow-desc {
+    font-size: 26rpx;
+    color: #666;
+    line-height: 1.6;
+  }
+
+  .flow-tags {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10rpx;
+  }
+
+  .flow-tag {
+    padding: 6rpx 14rpx;
+    border-radius: 999rpx;
+    background: #fff;
+    border: 1rpx solid #e5e7eb;
+    font-size: 24rpx;
+    color: #666;
+    white-space: nowrap;
   }
   
   .info-item {
@@ -647,6 +746,32 @@
   
   .review-actions {
     margin-top: 20rpx;
+  }
+
+  .review-waiting {
+    margin-top: 20rpx;
+  }
+
+  .waiting-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12rpx;
+    padding: 20rpx;
+    background: #fff7ed;
+    border-left: 6rpx solid #e6a23c;
+    border-radius: 8rpx;
+  }
+
+  .waiting-title {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: #b45309;
+  }
+
+  .waiting-desc {
+    font-size: 26rpx;
+    color: #666;
+    line-height: 1.6;
   }
   
   .action-buttons {

@@ -7,6 +7,12 @@
       </view>
       <view class="uni-group">
         <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="请输入搜索内容" />
+        <select class="uni-select clock-filter" v-model="clockFilter" @change="search" style="margin: 0 8px; padding: 4px 8px; border: 1px solid #d4d7dd; border-radius: 4px; height: 28px;">
+          <option value="all">打卡状态：全部</option>
+          <option value="not_started">未上课打卡</option>
+          <option value="started_not_ended">已上课·未下课打卡</option>
+          <option value="all_clocked">已全部打卡</option>
+        </select>
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
         <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
@@ -16,7 +22,7 @@
       </view>
     </view>
     <view class="uni-container">
-      <unicloud-db ref="udb" :collection="collectionList" field="appointment_no,type,parent_id,teacher_id,status,reject_reason,cancel_reason,notes,refund_status,total_amount,parent_paid,deposit_paid,create_time,date,start_time" :where="where" page-data="replace"
+      <unicloud-db ref="udb" :collection="collectionList" field="appointment_no,type,course_type,parent_id,teacher_id,status,reject_reason,cancel_reason,notes,refund_status,total_amount,parent_paid,deposit_paid,create_time,date,start_time,class_started_at,class_ended_at,trial_result,has_review" :where="where" page-data="replace"
         :orderby="orderby" :getcount="true" :page-size="options.pageSize" :page-current="options.pageCurrent"
         v-slot:default="{data,pagination,loading,error,options}" :options="options" loadtime="manual" @load="onqueryload">
         <view v-if="loading" class="loading-container">
@@ -49,6 +55,14 @@
                   <text class="info-label">预约状态：</text>
                   <text class="info-value" :class="getStatusClass(item.status)">{{ getStatusText(item.status) }}</text>
                 </view>
+                <view class="info-row" v-if="(item.type || item.course_type) === 'trial' || item.trial_result">
+                  <text class="info-label">试课结果：</text>
+                  <text class="info-value" :class="getTrialResultClass(item.trial_result)">{{ getTrialResultText(item.trial_result) }}</text>
+                </view>
+                <view class="info-row">
+                  <text class="info-label">评价状态：</text>
+                  <text class="info-value" :class="item.has_review ? 'status-success' : 'status-muted'">{{ item.has_review ? '已评价/已确认' : '未评价/未确认' }}</text>
+                </view>
                 <view class="info-row" v-if="item.total_amount">
                   <text class="info-label">课程金额：</text>
                   <text class="info-value amount">¥{{ Number(item.total_amount).toFixed(2) }}</text>
@@ -65,7 +79,17 @@
                   <text>{{ item.parent_paid ? '✓ 已支付课程费' : '✗ 未支付课程费' }}</text>
                 </view>
                 <view class="status-badge" :class="{'paid': item.deposit_paid, 'unpaid': !item.deposit_paid}">
-                  <text>{{ item.deposit_paid ? '✓ 已支付保证金' : '✗ 未支付保证金' }}</text>
+                  <text>{{ item.deposit_paid ? '✓ 已支付信息费' : '✗ 未支付信息费' }}</text>
+                </view>
+              </view>
+
+              <!-- 课堂打卡状态 -->
+              <view class="payment-section" v-if="item.parent_paid">
+                <view class="status-badge" :class="{'paid': item.class_started_at, 'unpaid': !item.class_started_at}">
+                  <text>{{ item.class_started_at ? '✓ 上课打卡 ' + formatShortTime(item.class_started_at) : '✗ 未上课打卡' }}</text>
+                </view>
+                <view class="status-badge" :class="{'paid': item.class_ended_at, 'unpaid': !item.class_ended_at}">
+                  <text>{{ item.class_ended_at ? '✓ 下课打卡 ' + formatShortTime(item.class_ended_at) : '✗ 未下课打卡' }}</text>
                 </view>
               </view>
 
@@ -119,6 +143,7 @@
       return {
         collectionList: "appointments",
         query: '',
+        clockFilter: 'all',
         where: '',
         orderby: dbOrderBy,
         orderByFieldName: "",
@@ -140,43 +165,47 @@
             "status_localdata": [
               {
                 "value": "contact_request",
-                "text": "contact_request"
+                "text": "联系请求"
+              },
+              {
+                "value": "trial_invited",
+                "text": "试课邀请"
               },
               {
                 "value": "pending_payment",
-                "text": "pending_payment"
+                "text": "待支付"
               },
               {
                 "value": "pending_confirm",
-                "text": "pending_confirm"
+                "text": "待确认"
               },
               {
                 "value": "confirmed",
-                "text": "confirmed"
+                "text": "已确认"
               },
               {
                 "value": "rejected",
-                "text": "rejected"
+                "text": "已拒绝"
               },
               {
                 "value": "in_progress",
-                "text": "in_progress"
+                "text": "进行中"
               },
               {
                 "value": "completed",
-                "text": "completed"
+                "text": "已完成"
               },
               {
                 "value": "cancelled",
-                "text": "cancelled"
+                "text": "已取消"
               },
               {
                 "value": "refunding",
-                "text": "refunding"
+                "text": "退款中"
               },
               {
                 "value": "refunded",
-                "text": "refunded"
+                "text": "已退款"
               }
             ]
           },
@@ -205,13 +234,32 @@
         teacherNameMap: {}
       }
     },
-    onLoad() {
+    onLoad(options) {
       this._filter = {}
+      // 支持从外部入口（如后台首页 KPI 卡）通过 query 进入并预设打卡筛选
+      if (options && typeof options.clockFilter === 'string') {
+        const allowed = ['all', 'not_started', 'started_not_ended', 'all_clocked']
+        if (allowed.includes(options.clockFilter)) {
+          this.clockFilter = options.clockFilter
+        }
+      }
     },
     onReady() {
-      this.$refs.udb.loadData()
+      // 外部带入的筛选要在首次加载前合成 where
+      const newWhere = this.getWhere()
+      this.where = newWhere
+      this.$nextTick(() => {
+        this.$refs.udb.loadData()
+      })
     },
     methods: {
+      formatShortTime(ts) {
+        if (!ts) return ''
+        const d = new Date(Number(ts))
+        if (Number.isNaN(d.getTime())) return ''
+        const pad = (n) => (n < 10 ? '0' + n : '' + n)
+        return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+      },
       async onqueryload(data) {
         this.exportExcelData = data || []
         this.parentNameMap = {}
@@ -240,12 +288,27 @@
         }
       },
       getWhere() {
+        const conditions = []
         const query = this.query.trim()
-        if (!query) {
-          return ''
+        if (query && dbSearchFields.length) {
+          const queryRe = new RegExp(query, 'i')
+          conditions.push('(' + dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ') + ')')
         }
-        const queryRe = new RegExp(query, 'i')
-        return dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ')
+        // 打卡状态过滤（unicloud-db 的字符串 where 表达式语法）
+        switch (this.clockFilter) {
+          case 'not_started':
+            conditions.push('class_started_at == null')
+            break
+          case 'started_not_ended':
+            conditions.push('class_started_at != null && class_ended_at == null')
+            break
+          case 'all_clocked':
+            conditions.push('class_started_at != null && class_ended_at != null')
+            break
+          default:
+            break
+        }
+        return conditions.join(' && ')
       },
       search() {
         const newWhere = this.getWhere()
@@ -347,6 +410,7 @@
       getStatusText(status) {
         const statusMap = {
           'contact_request': '联系请求',
+          'trial_invited': '试课邀请',
           'pending_payment': '待支付',
           'pending_confirm': '待确认',
           'confirmed': '已确认',
@@ -362,6 +426,7 @@
       getStatusClass(status) {
         const classMap = {
           'pending_payment': 'status-pending',
+          'trial_invited': 'status-info',
           'pending_confirm': 'status-warning',
           'confirmed': 'status-success',
           'in_progress': 'status-info',
@@ -372,6 +437,24 @@
           'refunded': 'status-muted'
         }
         return classMap[status] || ''
+      },
+      getTrialResultText(result) {
+        if (!result) return '未确认'
+        if (typeof result === 'string') {
+          if (result === 'success') return '试课成功'
+          if (result === 'fail' || result === 'failed') return '试课不满意'
+        }
+        if (typeof result === 'object') {
+          if (result.is_satisfied === true) return '试课成功'
+          if (result.is_satisfied === false) return '试课不满意'
+        }
+        return '未确认'
+      },
+      getTrialResultClass(result) {
+        const text = this.getTrialResultText(result)
+        if (text === '试课成功') return 'status-success'
+        if (text === '试课不满意') return 'status-warning'
+        return 'status-muted'
       },
       getRefundStatusText(status) {
         if (status === 'refunding') return '退款中'

@@ -26,8 +26,8 @@
             <uni-th align="center" sortable @sort-change="sortChange($event, 'frozen_amount')">冻结金额</uni-th>
             <uni-th align="center" sortable @sort-change="sortChange($event, 'total_income')">累计收入</uni-th>
             <uni-th align="center" sortable @sort-change="sortChange($event, 'total_withdraw')">累计提现</uni-th>
-            <uni-th align="center" sortable @sort-change="sortChange($event, 'deposit_total')">保证金合计</uni-th>
-            <uni-th align="center" sortable @sort-change="sortChange($event, 'deposit_refunded')">已退保证金</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, 'deposit_total')">信息费合计</uni-th>
+            <uni-th align="center" sortable @sort-change="sortChange($event, 'deposit_refunded')">已退信息费</uni-th>
             <uni-th align="center">操作</uni-th>
           </uni-tr>
           <uni-tr v-for="(item,index) in data" :key="index">

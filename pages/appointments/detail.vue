@@ -25,6 +25,16 @@
           <text class="label">预约状态：</text>
           <text class="value" :class="getStatusClass(appointmentData.status)">{{ getStatusText(appointmentData.status) }}</text>
         </view>
+        <view class="info-item" v-if="(appointmentData.type || appointmentData.course_type) === 'trial' || appointmentData.trial_result">
+          <text class="label">试课结果：</text>
+          <text class="value" :class="getTrialResultClass(appointmentData.trial_result)">{{ getTrialResultText(appointmentData.trial_result) }}</text>
+        </view>
+        <view class="info-item">
+          <text class="label">评价/确认：</text>
+          <text class="value" :class="appointmentData.has_review ? 'status-success' : 'status-muted'">
+            {{ appointmentData.has_review ? '已评价/已确认' : '未评价/未确认' }}
+          </text>
+        </view>
         <view class="info-item" v-if="appointmentData.total_amount">
           <text class="label">课程金额：</text>
           <text class="value amount">¥{{ Number(appointmentData.total_amount).toFixed(2) }}</text>
@@ -60,13 +70,13 @@
           <text class="value">{{ formatTime(appointmentData.parent_payment_time) }}</text>
         </view>
         <view class="info-item">
-          <text class="label">保证金支付：</text>
+          <text class="label">信息费支付：</text>
           <text class="value" :class="appointmentData.deposit_paid ? 'status-success' : 'status-pending'">
             {{ appointmentData.deposit_paid ? '✓ 已支付' : '✗ 未支付' }}
           </text>
         </view>
         <view class="info-item" v-if="appointmentData.deposit_time">
-          <text class="label">保证金支付时间：</text>
+          <text class="label">信息费支付时间：</text>
           <text class="value">{{ formatTime(appointmentData.deposit_time) }}</text>
         </view>
       </uni-card>
@@ -116,6 +126,34 @@
         <view class="info-item" v-if="appointmentData.update_time">
           <text class="label">更新时间：</text>
           <text class="value">{{ formatTime(appointmentData.update_time) }}</text>
+        </view>
+      </uni-card>
+
+      <!-- 课堂打卡 -->
+      <uni-card title="课堂打卡" :is-shadow="false" is-full>
+        <view class="info-item">
+          <text class="label">上课打卡：</text>
+          <text class="value" :class="appointmentData.class_started_at ? 'status-success' : 'status-pending'">
+            {{ appointmentData.class_started_at ? '✓ ' + formatTime(appointmentData.class_started_at) : '✗ 未打卡' }}
+          </text>
+        </view>
+        <view class="info-item" v-if="appointmentData.class_started_location">
+          <text class="label">上课定位：</text>
+          <text class="value">
+            {{ formatLocationText(appointmentData.class_started_location) }}
+          </text>
+        </view>
+        <view class="info-item">
+          <text class="label">下课打卡：</text>
+          <text class="value" :class="appointmentData.class_ended_at ? 'status-success' : 'status-pending'">
+            {{ appointmentData.class_ended_at ? '✓ ' + formatTime(appointmentData.class_ended_at) : '✗ 未打卡' }}
+          </text>
+        </view>
+        <view class="info-item" v-if="appointmentData.class_ended_location">
+          <text class="label">下课定位：</text>
+          <text class="value">
+            {{ formatLocationText(appointmentData.class_ended_location) }}
+          </text>
         </view>
       </uni-card>
 
@@ -209,6 +247,10 @@
         const date = new Date(timestamp)
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`
       },
+      formatLocationText(location) {
+        if (!location) return '-'
+        return location.address || '-'
+      },
       getTypeText(type) {
         const typeMap = {
           'trial': '试课',
@@ -219,6 +261,7 @@
       getStatusText(status) {
         const statusMap = {
           'contact_request': '联系请求',
+          'trial_invited': '试课邀请',
           'pending_payment': '待支付',
           'pending_confirm': '待确认',
           'confirmed': '已确认',
@@ -234,6 +277,7 @@
       getStatusClass(status) {
         const classMap = {
           'pending_payment': 'status-pending',
+          'trial_invited': 'status-info',
           'pending_confirm': 'status-warning',
           'confirmed': 'status-success',
           'in_progress': 'status-info',
@@ -244,6 +288,24 @@
           'refunded': 'status-muted'
         }
         return classMap[status] || ''
+      },
+      getTrialResultText(result) {
+        if (!result) return '未确认'
+        if (typeof result === 'string') {
+          if (result === 'success') return '试课成功'
+          if (result === 'fail' || result === 'failed') return '试课不满意'
+        }
+        if (typeof result === 'object') {
+          if (result.is_satisfied === true) return '试课成功'
+          if (result.is_satisfied === false) return '试课不满意'
+        }
+        return '未确认'
+      },
+      getTrialResultClass(result) {
+        const text = this.getTrialResultText(result)
+        if (text === '试课成功') return 'status-success'
+        if (text === '试课不满意') return 'status-warning'
+        return 'status-muted'
       },
       getRefundStatusText(status) {
         const statusMap = {

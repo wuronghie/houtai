@@ -60,43 +60,47 @@ const validator = {
         "range": [
           {
             "value": "contact_request",
-            "text": "contact_request"
+            "text": "联系请求"
+          },
+          {
+            "value": "trial_invited",
+            "text": "试课邀请"
           },
           {
             "value": "pending_payment",
-            "text": "pending_payment"
+            "text": "待支付"
           },
           {
             "value": "pending_confirm",
-            "text": "pending_confirm"
+            "text": "待确认"
           },
           {
             "value": "confirmed",
-            "text": "confirmed"
+            "text": "已确认"
           },
           {
             "value": "rejected",
-            "text": "rejected"
+            "text": "已拒绝"
           },
           {
             "value": "in_progress",
-            "text": "in_progress"
+            "text": "进行中"
           },
           {
             "value": "completed",
-            "text": "completed"
+            "text": "已完成"
           },
           {
             "value": "cancelled",
-            "text": "cancelled"
+            "text": "已取消"
           },
           {
             "value": "refunding",
-            "text": "refunding"
+            "text": "退款中"
           },
           {
             "value": "refunded",
-            "text": "refunded"
+            "text": "已退款"
           }
         ]
       }
@@ -132,16 +136,17 @@ const enumConverter = {
     "regular": "regular"
   },
   "status_valuetotext": {
-    "contact_request": "contact_request",
-    "pending_payment": "pending_payment",
-    "pending_confirm": "pending_confirm",
-    "confirmed": "confirmed",
-    "rejected": "rejected",
-    "in_progress": "in_progress",
-    "completed": "completed",
-    "cancelled": "cancelled",
-    "refunding": "refunding",
-    "refunded": "refunded"
+    "contact_request": "联系请求",
+    "trial_invited": "试课邀请",
+    "pending_payment": "待支付",
+    "pending_confirm": "待确认",
+    "confirmed": "已确认",
+    "rejected": "已拒绝",
+    "in_progress": "进行中",
+    "completed": "已完成",
+    "cancelled": "已取消",
+    "refunding": "退款中",
+    "refunded": "已退款"
   }
 }
 

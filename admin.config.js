@@ -41,18 +41,41 @@ export default {
 	sideBar: { // 左侧菜单
 		// 配置静态菜单列表（放置在用户被授权的菜单列表下边）
 		staticMenu: [{
+			// 1. 数据统计
+			menu_id: "biz-stats",
+			text: '数据统计',
+			icon: 'admin-icons-table',
+			url: "",
+			children: [{
+				menu_id: "stats-overview",
+				text: '注册概览',
+				icon: 'admin-icons-table',
+				value: '/pages/stats/overview'
+			}, {
+				menu_id: "stats-users",
+				text: '用户明细',
+				icon: 'admin-icons-table',
+				value: '/pages/stats/users'
+			}, {
+				menu_id: "stats-trend",
+				text: '趋势分析',
+				icon: 'admin-icons-table',
+				value: '/pages/stats/trend'
+			}]
+		}, {
+			// 2. 用户管理
 			menu_id: "biz-users",
-			text: '用户与教师',
+			text: '用户管理',
 			icon: 'admin-icons-people',
 			url: "",
 			children: [{
 				menu_id: "system-user-list",
-				text: '用户管理',
+				text: '全部用户',
 				icon: 'admin-icons-people',
 				value: '/pages/system/user/list'
 			}, {
 				menu_id: "teacher-profiles-list",
-				text: '教师信息',
+				text: '教师档案',
 				icon: 'admin-icons-table',
 				value: '/pages/teacher-profiles/list'
 			}, {
@@ -67,13 +90,31 @@ export default {
 				value: '/pages/teacher-transactions/list'
 			}]
 		}, {
-			menu_id: "biz-appointments",
-			text: '预约与订单',
+			// 3. 审核中心
+			menu_id: "audit-center",
+			text: '审核中心',
+			icon: 'admin-icons-message',
+			url: "",
+			children: [{
+				menu_id: "audit-teachers",
+				text: '教师审核',
+				icon: 'admin-icons-table',
+				value: '/pages/audit/teachers'
+			}, {
+				menu_id: "recruitment-list",
+				text: '家长招募',
+				icon: 'admin-icons-table',
+				value: '/pages/recruitment/list'
+			}]
+		}, {
+			// 4. 业务运营
+			menu_id: "biz-ops",
+			text: '业务运营',
 			icon: 'admin-icons-table',
 			url: "",
 			children: [{
 				menu_id: "appointments-list",
-				text: '预约列表',
+				text: '预约管理',
 				icon: 'admin-icons-table',
 				value: '/pages/appointments/list'
 			}, {
@@ -81,10 +122,21 @@ export default {
 				text: '支付订单',
 				icon: 'admin-icons-table',
 				value: '/pages/payment-orders/list'
+			}, {
+				menu_id: "teacher-schedule-list",
+				text: '教师课表',
+				icon: 'admin-icons-table',
+				value: '/pages/teacher-schedule/list'
+			}, {
+				menu_id: "reviews-list",
+				text: '评价管理',
+				icon: 'admin-icons-table',
+				value: '/pages/reviews/list'
 			}]
 		}, {
-			menu_id: "biz-chat",
-			text: '聊天',
+			// 5. 消息中心
+			menu_id: "biz-messaging",
+			text: '消息中心',
 			icon: 'admin-icons-message',
 			url: "",
 			children: [{
@@ -97,54 +149,54 @@ export default {
 				text: '聊天消息',
 				icon: 'admin-icons-table',
 				value: '/pages/chat-messages/list'
+			}, {
+				menu_id: "system-messages-list",
+				text: '系统消息',
+				icon: 'admin-icons-table',
+				value: '/pages/system-messages/list'
 			}]
 		}, {
-			menu_id: "coupon-activities",
-			text: '优惠活动',
+			// 6. 营销推广
+			menu_id: "biz-marketing",
+			text: '营销推广',
 			icon: 'admin-icons-table',
 			url: "",
 			children: [{
+				menu_id: "coupons-list",
+				text: '优惠券模板',
+				icon: 'admin-icons-table',
+				value: '/pages/coupons/list'
+			}, {
 				menu_id: "coupon-activities-list",
-				text: '活动配置',
+				text: '优惠活动',
 				icon: 'admin-icons-table',
 				value: '/pages/coupon-activities/list'
-			}]
-		}, {
-			menu_id: "recruitment-admin",
-			text: '家长招募',
-			icon: 'admin-icons-table',
-			url: "",
-			children: [{
-				menu_id: "recruitment-list",
-				text: '招募列表',
+			}, {
+				menu_id: "user-coupons-list",
+				text: '用户优惠券',
 				icon: 'admin-icons-table',
-				value: '/pages/recruitment/list'
+				value: '/pages/user-coupons/list'
+			}, {
+				menu_id: "teacher-favorites-list",
+				text: '教师收藏',
+				icon: 'admin-icons-table',
+				value: '/pages/teacher-favorites/list'
 			}]
 		}, {
-			menu_id: "demo",
-			text: '静态功能演示',
-			icon: 'admin-icons-kaifashili',
-			url: "",
-			children: [{
-					menu_id: "icons",
-					text: '图标',
-					icon: 'admin-icons-icon',
-					value: '/pages/demo/icons/icons',
-				}, {
-					menu_id: "table",
-					text: '表格',
-					icon: 'admin-icons-table',
-					value: '/pages/demo/table/table',
-				}]
-		}, {
-			menu_id: "admim-doc-pulgin",
-			text: '文档与插件',
+			// 7. 系统维护
+			menu_id: "admin-maint",
+			text: '系统维护',
 			icon: 'admin-icons-eco',
 			url: "",
 			children: [{
+				menu_id: "menu-cleanup",
+				icon: 'admin-icons-table',
+				text: '菜单清理',
+				value: '/pages/system/menu/cleanup'
+			}, {
 				menu_id: "admin-doc",
 				icon: 'admin-icons-doc',
-				text: 'uni-admin 框架文档',
+				text: 'uni-admin 文档',
 				value: 'https://uniapp.dcloud.net.cn/uniCloud/admin'
 			}, {
 				menu_id: "stat-doc",
@@ -156,6 +208,16 @@ export default {
 				icon: 'admin-icons-pulgin',
 				text: 'uni-admin 插件',
 				value: 'https://ext.dcloud.net.cn/?cat1=7&cat2=74'
+			}, {
+				menu_id: "icons",
+				text: '图标演示',
+				icon: 'admin-icons-icon',
+				value: '/pages/demo/icons/icons'
+			}, {
+				menu_id: "table",
+				text: '表格演示',
+				icon: 'admin-icons-table',
+				value: '/pages/demo/table/table'
 			}]
 		}]
 	},

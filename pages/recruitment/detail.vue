@@ -6,6 +6,7 @@
       <view class="detail-row">家长：{{ recruitment.parent_id }}</view>
       <view class="detail-row">展示名：{{ recruitment.display_name }}</view>
       <view class="detail-row">科目/年级：{{ recruitment.subject }} / {{ recruitment.student_grade }}</view>
+      <view class="detail-row">孩子性别：<text class="gender-pill" :class="'gender-' + studentGenderClass(recruitment.student_gender)">{{ studentGenderText(recruitment.student_gender) }}</text></view>
       <view class="detail-row">方式：{{ recruitment.lesson_mode }}</view>
       <view class="detail-row">业务状态：{{ recruitment.status }}</view>
       <view class="detail-row">审核状态：{{ auditText(recruitment) }}</view>
@@ -37,7 +38,7 @@
       <uni-tr>
         <uni-th>教师ID</uni-th>
         <uni-th>预约ID</uni-th>
-        <uni-th>保证金</uni-th>
+        <uni-th>信息费</uni-th>
         <uni-th>时间</uni-th>
       </uni-tr>
       <uni-tr v-for="(r, i) in responses" :key="r._id || i">
@@ -64,6 +65,16 @@ export default {
     this.fetch()
   },
   methods: {
+    studentGenderText(gender) {
+      if (gender === 'male' || gender === 1 || gender === '1') return '男孩'
+      if (gender === 'female' || gender === 2 || gender === '2') return '女孩'
+      return '性别未填'
+    },
+    studentGenderClass(gender) {
+      if (gender === 'male' || gender === 1 || gender === '1') return 'male'
+      if (gender === 'female' || gender === 2 || gender === '2') return 'female'
+      return 'unknown'
+    },
     auditText(r) {
       const a = r.audit_status
       if (a === 'pending') return '待审核'
@@ -118,4 +129,26 @@ export default {
 <style scoped>
 .detail-row { margin: 8px 0; font-size: 14px; }
 .btn-row { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+.gender-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.gender-pill.gender-male {
+  color: #1677ff;
+  background: #e6f4ff;
+  border: 1px solid #b3d8ff;
+}
+.gender-pill.gender-female {
+  color: #eb2f96;
+  background: #fff0f6;
+  border: 1px solid #ffadd2;
+}
+.gender-pill.gender-unknown {
+  color: #999;
+  background: #f5f5f5;
+  border: 1px solid #e5e5e5;
+}
 </style>
