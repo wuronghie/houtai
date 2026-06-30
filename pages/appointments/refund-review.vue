@@ -18,6 +18,12 @@
           <text class="flow-tag" :class="getReviewStatusClass(refundData.teacher_review_status)" v-if="refundData.teacher_review_status">教师：{{ getReviewStatusText(refundData.teacher_review_status) }}</text>
         </view>
       </view>
+
+      <view class="quick-links">
+        <button class="uni-button link-btn" size="mini" type="default" @click="goOrderDetail">订单详情</button>
+        <button class="uni-button link-btn" size="mini" type="default" @click="goChat">聊天记录</button>
+        <button class="uni-button link-btn" size="mini" type="default" @click="goAppointment">预约详情</button>
+      </view>
       
       <!-- 退款申请信息 -->
       <uni-card title="退款申请信息" :is-shadow="false" is-full>
@@ -421,6 +427,38 @@
           this.teacherName = ''
         }
       },
+      goOrderDetail() {
+        const orderId = this.refundData && (this.refundData.order_id || (this.orderData && this.orderData._id))
+        if (!orderId) {
+          uni.showToast({ title: '未找到关联订单', icon: 'none' })
+          return
+        }
+        uni.navigateTo({ url: `/pages/payment-orders/detail?id=${orderId}` })
+      },
+      goChat() {
+        const query = []
+        if (this.appointmentId) query.push(`appointment_id=${this.appointmentId}`)
+        const conversationId = this.appointmentData && this.appointmentData.conversation_id
+        if (conversationId) query.push(`conversation_id=${conversationId}`)
+        if (this.refundData && this.refundData.teacher_id) {
+          query.push(`teacher_id=${this.refundData.teacher_id}`)
+        }
+        if (this.refundData && this.refundData.payer_id) {
+          query.push(`parent_id=${this.refundData.payer_id}`)
+        }
+        if (!query.length) {
+          uni.showToast({ title: '未找到关联聊天', icon: 'none' })
+          return
+        }
+        uni.navigateTo({ url: `/pages/chat-conversations/messages?${query.join('&')}` })
+      },
+      goAppointment() {
+        if (!this.appointmentId) {
+          uni.showToast({ title: '缺少预约ID', icon: 'none' })
+          return
+        }
+        uni.navigateTo({ url: `/pages/appointments/detail?id=${this.appointmentId}` })
+      },
       async handleReview(action) {
         if (!this.refundData) return
         if (!this.canReview) {
@@ -621,6 +659,17 @@
 <style>
   .uni-container {
     padding: 20rpx;
+  }
+
+  .quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16rpx;
+    margin-bottom: 20rpx;
+  }
+
+  .link-btn {
+    margin: 0;
   }
   
   .uni-loading, .uni-empty {

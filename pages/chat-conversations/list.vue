@@ -126,8 +126,11 @@
         teacherNameMap: {}
       }
     },
-    onLoad() {
+    onLoad(options) {
       this._filter = {}
+      if (options.appointment_id) {
+        this.where = { appointment_id: options.appointment_id }
+      }
     },
     onReady() {
       this.$refs.udb.loadData()
@@ -251,7 +254,7 @@
       },
       goMessages(conversationId) {
         if (!conversationId) return
-        uni.navigateTo({ url: '/pages/chat-messages/list?conversation_id=' + conversationId })
+        uni.navigateTo({ url: '/pages/chat-conversations/messages?conversation_id=' + conversationId })
       }
     }
   }

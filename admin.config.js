@@ -101,6 +101,11 @@ export default {
 				icon: 'admin-icons-table',
 				value: '/pages/audit/teachers'
 			}, {
+				menu_id: "refunds-list",
+				text: '退款审核',
+				icon: 'admin-icons-table',
+				value: '/pages/refunds/list'
+			}, {
 				menu_id: "recruitment-list",
 				text: '家长招募',
 				icon: 'admin-icons-table',

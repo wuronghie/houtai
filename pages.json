@@ -240,6 +240,12 @@
     }
 }
 ,{
+    "path": "pages/chat-conversations/messages",
+    "style": {
+        "navigationBarTitleText": "聊天记录"
+    }
+}
+,{
     "path": "pages/chat-messages/add",
     "style": {
         "navigationBarTitleText": "新增"
@@ -267,6 +273,18 @@
     "path": "pages/payment-orders/edit",
     "style": {
         "navigationBarTitleText": "编辑"
+    }
+}
+,{
+    "path": "pages/refunds/list",
+    "style": {
+        "navigationBarTitleText": "退款审核"
+    }
+}
+,{
+    "path": "pages/payment-orders/detail",
+    "style": {
+        "navigationBarTitleText": "订单详情"
     }
 }
 ,{
