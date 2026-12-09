@@ -408,6 +408,12 @@
     }
 }
 ,{
+    "path": "pages/payout-failures/list",
+    "style": {
+        "navigationBarTitleText": "打款失败"
+    }
+}
+,{
     "path": "pages/coupons/add",
     "style": {
         "navigationBarTitleText": "新增优惠券"
@@ -429,6 +435,12 @@
     "path": "pages/user-coupons/add",
     "style": {
         "navigationBarTitleText": "发放优惠券"
+    }
+}
+,{
+    "path": "pages/user-coupons/batch",
+    "style": {
+        "navigationBarTitleText": "批量发放优惠券"
     }
 }
 ,{

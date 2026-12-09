@@ -31,7 +31,7 @@
       <uni-forms-item name="teaching_areas" label="教学区域">
         <uni-data-checkbox :multiple="true" v-model="formData.teaching_areas"></uni-data-checkbox>
       </uni-forms-item>
-      <uni-forms-item name="school" label="所在院校">
+      <uni-forms-item name="school" label="是否在读">
         <uni-data-checkbox v-model="formData.school" :localdata="formOptions.school_localdata"></uni-data-checkbox>
       </uni-forms-item>
       <uni-forms-item name="experience" label="教师资历">
@@ -132,7 +132,11 @@
             },
             {
               "value": "专职老师",
-              "text": "专职老师"
+              "text": "专职老师（已毕业）"
+            },
+            {
+              "value": "专职老师（已毕业）",
+              "text": "专职老师（已毕业）"
             }
           ],
           "experience_localdata": [
@@ -151,6 +155,14 @@
             {
               "value": "大二至大四（2年以上）",
               "text": "大二至大四（2年以上）"
+            },
+            {
+              "value": "研究生在读",
+              "text": "研究生在读"
+            },
+            {
+              "value": "博士在读",
+              "text": "博士在读"
             },
             {
               "value": "专职老师（1-3年）",

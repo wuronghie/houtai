@@ -10,7 +10,7 @@
 				<button class="uni-button" type="primary" size="mini"
 					@click="navigateTo('./add')">{{$t('common.button.add')}}</button>
 				<button class="uni-button" type="warn" size="mini" :disabled="!selectedIndexs.length"
-					@click="delTable">{{$t('common.button.batchDelete')}}</button>
+					@click="delTable" v-if="$canDeleteData()">{{$t('common.button.batchDelete')}}</button>
 				<!-- #ifdef H5 -->
 				<!-- #ifndef VUE3 -->
 				<download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData"
@@ -68,7 +68,7 @@
 								<button @click="navigateTo('./add?id='+item.appid, false)" class="uni-button"
 									size="mini" type="primary">{{$t('common.button.edit')}}</button>
 								<button @click="confirmDelete(item._id)" class="uni-button" size="mini"
-									type="warn">{{$t('common.button.delete')}}</button>
+									type="warn" v-if="$canDeleteData()">{{$t('common.button.delete')}}</button>
 							</view>
 						</uni-td>
 					</uni-tr>
@@ -87,7 +87,9 @@
 	</view>
 </template>
 <script>
-	import {
+	
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import {
 		enumConverter,
 		filterToWhere
 	} from '../../../js_sdk/validator/opendb-app-list.js';
@@ -245,6 +247,7 @@
 			},
 			// 批量删除
 			delTable() {
+        if (!requireDeleteAccess(this)) return
 				console.warn(
 					"删除应用，只能删除应用表 opendb-app-list 中的应用数据记录，不能删除与应用关联的其他数据，例如：使用升级中心 uni-upgrade-center 等插件产生的数据（应用版本数据等）"
 				)
@@ -259,6 +262,7 @@
 				this.selectedIndexs = e.detail.index
 			},
 			confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
 				console.warn(
 					"删除应用，只能删除应用表 opendb-app-list 中的应用数据记录，不能删除与应用关联的其他数据，例如：使用升级中心 uni-upgrade-center 等插件产生的数据（应用版本数据等）"
 				)

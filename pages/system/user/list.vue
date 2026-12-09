@@ -4,13 +4,13 @@
 			<uni-stat-breadcrumb class="uni-stat-breadcrumb-on-phone" />
 			<view class="uni-group">
 				<input class="uni-search" type="text" v-model="query" @confirm="search"
-					placeholder="搜索用户ID/用户名/昵称/手机号/邀请码" />
+					placeholder="搜索用户ID/用户名/昵称/手机号/邀请码/教师姓名" />
 				<button class="uni-button hide-on-phone" type="default" size="mini"
 					@click="search">{{$t('common.button.search')}}</button>
 				<button class="uni-button" type="primary" size="mini"
 					@click="navigateTo('./add')">{{$t('common.button.add')}}</button>
 				<button class="uni-button" type="warn" size="mini" :disabled="!selectedIndexs.length"
-					@click="delTable">{{$t('common.button.batchDelete')}}</button>
+					@click="delTable" v-if="$canDeleteData()">{{$t('common.button.batchDelete')}}</button>
 				<button class="uni-button" type="primary" size="mini" :disabled="!selectedIndexs.length"
 					@click="openTagsPopup">{{$t('common.button.tagManager')}}</button>
 				<!-- #ifdef H5 -->
@@ -55,7 +55,7 @@
 			</view>
 		</view>
 		<view class="uni-container">
-			<unicloud-db ref="udb" :collection="collectionList" :where="where"
+			<unicloud-db ref="udb" collection="uni-id-users" :field="userField" :where="where"
 				page-data="replace" :orderby="orderby" :getcount="true" :page-size="options.pageSize"
 				:page-current="options.pageCurrent" v-slot:default="{ data, pagination, loading, error, options }"
 				:options="options" loadtime="manual" @load="onqueryload">
@@ -86,12 +86,13 @@
 					<uni-tr v-for="(item,index) in data" :key="index">
 						<uni-td align="left">
 							<view class="cell-main">
-								<text>{{ item.nickname || item.username || '微信用户' }}</text>
+								<text>{{ item.teacher_display_name || item.nickname || item.username || '微信用户' }}</text>
 								<text v-if="item.gender === 1" class="gender-chip male">男</text>
 								<text v-else-if="item.gender === 2" class="gender-chip female">女</text>
 								<text v-else class="gender-chip unknown">性别未填</text>
 							</view>
-							<view class="cell-sub">ID：{{ item._id }}</view>
+							<view class="cell-sub" v-if="item.teacher_display_name && item.teacher_display_name !== item.nickname">微信昵称：{{ item.nickname || '-' }}</view>
+							<view class="cell-sub id-copy" @click.stop="copyText(item._id, '用户ID')" title="点击复制用户ID">ID：{{ item._id }}</view>
 							<view class="cell-sub" v-if="item.username">用户名：{{ item.username }}</view>
 						</uni-td>
 						<uni-td align="center">
@@ -155,7 +156,7 @@
 									@click="toggleStatus(item)"
 									class="uni-button" size="mini" type="primary">启用</button>
 								<button @click="confirmDelete(item._id)" class="uni-button" size="mini"
-									type="warn">{{ $t('common.button.delete') }}</button>
+									type="warn" v-if="$canDeleteData()">{{ $t('common.button.delete') }}</button>
 							</view>
 						</uni-td>
 					</uni-tr>
@@ -187,7 +188,9 @@
 </template>
 
 <script>
-	import {
+	
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import {
 		enumConverter,
 		filterToWhere
 	} from '../../../js_sdk/validator/uni-id-users.js';
@@ -198,7 +201,7 @@
 	const db = uniCloud.database()
 	// 表查询配置
 	const dbOrderBy = 'last_login_date desc' // 排序字段
-	const dbSearchFields = ['_id', 'username', 'nickname', 'mobile', 'email', 'my_invite_code'] // 支持模糊搜索的字段列表
+	const dbSearchFields = ['_id', 'username', 'nickname', 'wx_nickname', 'mobile', 'email', 'my_invite_code'] // 支持模糊搜索的字段列表
 	// 分页配置
 	const pageSize = 20
 	const pageCurrent = 1
@@ -211,9 +214,12 @@
 	export default {
 		data() {
 			return {
-				collectionList: [ db.collection('uni-id-users').field('_id,ali_openid,apple_openid,avatar,avatar_file,comment,dcloud_appid,department_id,email,email_confirmed,gender,invite_time,inviter_uid,register_date,last_login_date,last_login_ip,mobile,mobile_confirmed,my_invite_code,nickname,role,score,status,username,wx_unionid,qq_unionid,tags,parent_info').getTemp(),db.collection('uni-id-roles').field('role_id, role_name').getTemp() ],
+				// 单表查询，保留 role 原值。联 uni-id-roles 会把 parent/teacher 清掉，只传一个 getTemp 又会触发 split 报错
+				userField: '_id,ali_openid,apple_openid,avatar,avatar_file,comment,dcloud_appid,department_id,email,email_confirmed,gender,invite_time,inviter_uid,register_date,last_login_date,last_login_ip,mobile,mobile_confirmed,my_invite_code,nickname,role,score,status,username,wx_unionid,qq_unionid,tags,parent_info',
 				query: '',
 				where: '',
+				teacherSearchUserIds: [],
+				teacherSearchQuery: '',
 				orderby: dbOrderBy,
 				orderByFieldName: "",
 				selectedIndexs: [],
@@ -401,6 +407,48 @@
 				if (gender === 2 || gender === '2' || gender === 'female') return '女'
 				return ''
 			},
+			collectRoleTokens(role) {
+				const tokens = []
+				const push = (value) => {
+					if (value == null || value === '') return
+					const text = String(value).trim()
+					if (text) tokens.push(text)
+				}
+				const list = Array.isArray(role) ? role : (role ? [role] : [])
+				list.forEach((item) => {
+					if (typeof item === 'string') {
+						push(item)
+						return
+					}
+					if (item && typeof item === 'object') {
+						push(item.role_id)
+						push(item.role_name)
+					}
+				})
+				return tokens
+			},
+			formatRoleDisplay(tokens) {
+				const labelMap = {
+					parent: '家长',
+					teacher: '教师',
+					admin: '管理员'
+				}
+				const labels = (tokens || []).map(token => labelMap[token] || token)
+				return labels.length ? labels.join('、') : '-'
+			},
+			resolveUserType(item, roleTokens) {
+				const tokens = roleTokens || this.collectRoleTokens(item && item.role)
+				const has = (...keys) => tokens.some(token => keys.indexOf(token) > -1)
+				if (has('admin', '超级管理员')) return '后台账号'
+				if (has('teacher', '老师', '教师')) return '老师'
+				if (has('parent', '家长')) return '家长'
+				const info = item && item.parent_info
+				if (info && typeof info === 'object') {
+					const filled = Object.keys(info).some(key => info[key])
+					if (filled) return '家长'
+				}
+				return '未分配'
+			},
 			resolveDisplayName(user = {}) {
 				if (!user) return ''
 				const parentInfo = user.parent_info || {}
@@ -416,6 +464,26 @@
 					return user.teacher_mobile || user.mobile || parentInfo.phone || '-'
 				}
 				return user.mobile || parentInfo.phone || '-'
+			},
+			async resolveTeacherSearchUserIds(query) {
+				const keyword = String(query || '').trim()
+				if (!keyword) return []
+				try {
+					const queryRe = new RegExp(keyword, 'i')
+					const res = await db.collection('teacher-profiles')
+						.where(db.command.or([
+							{ display_name: queryRe },
+							{ real_name: queryRe },
+							{ contact_mobile: queryRe }
+						]))
+						.field('teacher_id')
+						.limit(100)
+						.get()
+					return this.getResultList(res).map(item => item.teacher_id).filter(Boolean)
+				} catch (e) {
+					console.warn('[system-user.list] 教师姓名搜索失败:', e)
+					return []
+				}
 			},
 			callMobile(mobile) {
 				if (!mobile || mobile === '-') return
@@ -464,10 +532,12 @@
 					}
 				}
 				if (item.user_type === '老师') {
-					const title = item.nickname || item.username || '教师账号'
+					const title = item.teacher_display_name || item.nickname || item.username || '教师账号'
 					return {
 						title,
-						desc: item.mobile ? `手机号：${item.mobile}` : '未填写手机号'
+						desc: item.mobile_display && item.mobile_display !== '-'
+							? `手机号：${item.mobile_display}`
+							: item.mobile ? `手机号：${item.mobile}` : '未填写手机号'
 					}
 				}
 				return {
@@ -493,7 +563,7 @@
 					this.exportExcelData = data
 				}
 
-			const teacherMobileMap = {}
+			const teacherProfileMap = {}
 			const enrichTeacherContact = () => {
 			const teacherIds = data
 				.filter(item => item.user_type === '老师')
@@ -501,20 +571,25 @@
 			if (!teacherIds.length) return Promise.resolve()
 			return db.collection('teacher-profiles')
 				.where({ teacher_id: db.command.in(teacherIds) })
-				.field('teacher_id,contact_mobile')
+				.field('teacher_id,display_name,real_name,contact_mobile')
 				.limit(teacherIds.length)
 				.get()
 				.then(res => {
 					this.getResultList(res).forEach(p => {
-						if (p && p.teacher_id && p.contact_mobile) {
-							teacherMobileMap[p.teacher_id] = p.contact_mobile
+						if (p && p.teacher_id) {
+							teacherProfileMap[p.teacher_id] = p
 						}
 					})
 					data.forEach(item => {
 						if (item.user_type === '老师') {
-							item.teacher_mobile = teacherMobileMap[item._id] || ''
+							const teacherProfile = teacherProfileMap[item._id] || {}
+							item.teacher_mobile = teacherProfile.contact_mobile || ''
+							item.teacher_display_name = teacherProfile.display_name || teacherProfile.real_name || ''
 						}
 						item.mobile_display = this.getMobileText(item)
+						if (item.user_type === '老师') {
+							item.profile_summary = this.getProfileSummary(item) || { title: '-', desc: '-' }
+						}
 					})
 				})
 				.catch(err => {
@@ -533,33 +608,10 @@
 							console.warn('[system-user.list] formatData: item is null/undefined at index', i)
 							continue
 						}
-						// 兼容两种 role 结构：
-						// 1）数组对象 [{role_id, role_name}]（uni-admin 默认）
-						// 2）字符串数组 ['parent','teacher']（小程序端自定义）
-						let roleNames = []
-						if (Array.isArray(item.role)) {
-							if (item.role.length && typeof item.role[0] === 'object' && item.role[0].role_name) {
-								roleNames = item.role.map(r => r.role_name)
-							} else {
-								roleNames = item.role
-							}
-						} else if (typeof item.role === 'string' && item.role) {
-							roleNames = [item.role]
-						}
-					item.role_display = roleNames.join('、') || '-'
-
-					// 计算账号类型：家长 / 老师 / 后台账号
-						// 由于当前业务中，大部分未标注角色的账号实际上是老师，这里将默认类型设为“老师”
-						let userType = '老师'
-						const roleStr = item.role_display || ''
-						if (roleStr.includes('超级管理员') || roleStr.includes('admin')) {
-							userType = '后台账号'
-						} else if (roleStr.includes('teacher') || roleStr.includes('老师')) {
-							userType = '老师'
-						} else if (roleStr.includes('parent') || roleStr.includes('家长') || (item.parent_info && item.parent_info.real_name)) {
-							userType = '家长'
-						}
-					item.user_type = userType
+						const roleTokens = this.collectRoleTokens(item.role)
+						item.role_display = this.formatRoleDisplay(roleTokens)
+						// 以登录时写入的 role 为准。家长未完善资料时 parent_info 为空，不能据此当成老师
+						item.user_type = this.resolveUserType(item, roleTokens)
 					item.status_text = this.getStatusText(item.status)
 					item.mobile_display = this.getMobileText(item)
 					// 确保 profile_summary 总是被设置
@@ -632,9 +684,14 @@
 				const parts = []
 				if (query) {
 					const queryRe = new RegExp(query, 'i')
-					parts.push(db.command.or(
-						dbSearchFields.map(name => ({ [name]: queryRe }))
-					))
+					const searchParts = [
+						{ _id: query },
+						...dbSearchFields.map(name => ({ [name]: queryRe }))
+					]
+					if (this.teacherSearchQuery === query && this.teacherSearchUserIds.length) {
+						searchParts.push({ _id: db.command.in(this.teacherSearchUserIds) })
+					}
+					parts.push(db.command.or(searchParts))
 				}
 				if (this.quickViewWhere) {
 					parts.push(this.quickViewWhere)
@@ -648,19 +705,10 @@
 				const DAY_MS = 24 * 60 * 60 * 1000
 				const now = Date.now()
 				if (view === 'parent') {
-					return cmd.or([
-						{ 'parent_info.real_name': cmd.neq('') },
-						{ 'parent_info.student_name': cmd.neq('') }
-					])
+					return { role: 'parent' }
 				}
 				if (view === 'teacher') {
-					return cmd.and([
-						cmd.or([
-							{ 'parent_info.real_name': cmd.in(['', null]) },
-							{ 'parent_info.real_name': cmd.exists(false) }
-						]),
-						{ role: cmd.nin(['admin']) }
-					])
+					return { role: 'teacher' }
 				}
 				if (view === 'admin') {
 					return { role: 'admin' }
@@ -715,7 +763,10 @@
 					})
 				}
 			},
-			search() {
+			async search() {
+				const query = this.query.trim()
+				this.teacherSearchQuery = query
+				this.teacherSearchUserIds = await this.resolveTeacherSearchUserIds(query)
 				const newWhere = this.getWhere()
 
 				this.where = newWhere
@@ -755,6 +806,7 @@
 			},
 			// 批量删除
 			delTable() {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(this.selectedItems(), {
 					success: (res) => {
 						this.$refs.table.clearSelection()
@@ -766,6 +818,7 @@
 				this.selectedIndexs = e.detail.index
 			},
 			confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(id, {
 					success: (res) => {
 						this.$refs.table.clearSelection()
@@ -819,15 +872,13 @@
 			},
 			loadTags() {
 				db.collection('uni-id-tag').limit(500).get().then(res => {
-					res.result.data.map(item => {
+					const list = (res.result && res.result.data) || res.data || []
+					list.forEach(item => {
 						this.$set(this.tags, item.tagid, item.name)
 					})
 				}).catch(err => {
-					uni.showModal({
-						title: '提示',
-						content: err.message,
-						showCancel: false
-					})
+					// 标签加载失败不阻断用户列表；普通管理员无标签读权限时仅静默
+					console.warn('[system-user.list] 加载标签失败:', err && err.message)
 				})
 			},
 			managerMultiTag() {
@@ -981,6 +1032,16 @@
 		font-size: 12px;
 		line-height: 1.4;
 		word-break: break-all;
+	}
+
+	.cell-sub.id-copy {
+		color: #2979ff;
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.cell-sub.id-copy:hover {
+		text-decoration: underline;
 	}
 
 	.mobile-line {

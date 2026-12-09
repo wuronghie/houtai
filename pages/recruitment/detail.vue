@@ -3,11 +3,14 @@
     <view v-if="recruitment">
       <view class="uni-title">招募详情</view>
       <view class="detail-row">ID：{{ recruitment._id }}</view>
-      <view class="detail-row">家长：{{ recruitment.parent_id }}</view>
-      <view class="detail-row">展示名：{{ recruitment.display_name }}</view>
+      <view class="detail-row">家长：{{ parentLabel(recruitment) }}</view>
+      <view class="detail-row">学生姓名：{{ recruitment.student_name || '—' }}</view>
+      <view class="detail-row">家长 ID：{{ recruitment.parent_id }}</view>
       <view class="detail-row">科目/年级：{{ recruitment.subject }} / {{ recruitment.student_grade }}</view>
       <view class="detail-row">孩子性别：<text class="gender-pill" :class="'gender-' + studentGenderClass(recruitment.student_gender)">{{ studentGenderText(recruitment.student_gender) }}</text></view>
       <view class="detail-row">方式：{{ recruitment.lesson_mode }}</view>
+      <view class="detail-row">招募金额：{{ budgetText(recruitment) }}</view>
+      <view class="detail-row">预计信息费：{{ infoFeeText(recruitment) }}</view>
       <view class="detail-row">业务状态：{{ recruitment.status }}</view>
       <view class="detail-row">审核状态：{{ auditText(recruitment) }}</view>
       <view v-if="recruitment.audit_remark" class="detail-row">审核备注：{{ recruitment.audit_remark }}</view>
@@ -65,6 +68,12 @@ export default {
     this.fetch()
   },
   methods: {
+    parentLabel(item) {
+      const name = String((item && item.student_name) || '').trim()
+      if (name) return name + '家长'
+      if (item && item.parent_label) return item.parent_label
+      return '家长'
+    },
     studentGenderText(gender) {
       if (gender === 'male' || gender === 1 || gender === '1') return '男孩'
       if (gender === 'female' || gender === 2 || gender === '2') return '女孩'
@@ -81,6 +90,26 @@ export default {
       if (a === 'approved') return '已通过（教师端可见）'
       if (a === 'rejected') return '已拒绝（家长可修改后重审）'
       return '待审核（无字段视为待处理）'
+    },
+    lessonModeText(m) {
+      if (m === 'online') return '线上'
+      if (m === 'offline') return '线下'
+      return m || '—'
+    },
+    budgetText(item) {
+      const min = Number(item && item.budget_min)
+      const max = Number(item && item.budget_max)
+      const hasMin = Number.isFinite(min) && min > 0
+      const hasMax = Number.isFinite(max) && max > 0
+      if (hasMin && hasMax) return `${min} - ${max} 元/小时`
+      if (hasMin) return `${min} 元/小时起`
+      if (hasMax) return `最高 ${max} 元/小时`
+      return '未填写'
+    },
+    infoFeeText(item) {
+      const min = Number(item && item.budget_min)
+      if (!Number.isFinite(min) || min <= 0) return '—'
+      return `¥${(min * 2).toFixed(2)}（家长下限 × 2 小时）`
     },
     formatTime(t) {
       if (!t) return ''

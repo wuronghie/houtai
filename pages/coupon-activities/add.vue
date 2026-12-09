@@ -1,11 +1,15 @@
 <template>
   <view class="uni-container">
+    <view class="form-tip">
+      推荐：新建「首次注册送券」并启用。新用户第一次选择角色后会自动到账，无需再逐人手动发放。
+    </view>
     <uni-forms ref="form" :model="formData" validateTrigger="bind">
       <uni-forms-item name="name" label="活动名称" required>
-        <uni-easyinput placeholder="如：新用户登录送券" v-model="formData.name"></uni-easyinput>
+        <uni-easyinput placeholder="如：新用户注册礼包" v-model="formData.name"></uni-easyinput>
       </uni-forms-item>
       <uni-forms-item name="type" label="活动类型" required>
         <uni-data-checkbox v-model="formData.type" :localdata="formOptions.type_localdata"></uni-data-checkbox>
+        <view class="type-hint">{{ typeHint }}</view>
       </uni-forms-item>
       <uni-forms-item name="coupon_id" label="优惠券模板" required>
         <uni-data-select
@@ -22,9 +26,11 @@
       </uni-forms-item>
       <uni-forms-item name="start_time" label="开始日期">
         <uni-datetime-picker type="date" v-model="formData.start_time"></uni-datetime-picker>
+        <view class="field-hint">可不填，表示立即生效</view>
       </uni-forms-item>
       <uni-forms-item name="end_time" label="结束日期">
         <uni-datetime-picker type="date" v-model="formData.end_time"></uni-datetime-picker>
+        <view class="field-hint">可不填，表示长期有效</view>
       </uni-forms-item>
       <uni-forms-item name="total_stock" label="总数量">
         <uni-easyinput type="number" placeholder="-1 表示不限" v-model="formData.total_stock"></uni-easyinput>
@@ -47,6 +53,7 @@
 
 <script>
   import { validator } from '../../js_sdk/validator/coupon-activities.js';
+  import { ACTIVITY_TYPES, ACTIVITY_TYPE_HINTS, normalizeActivityFormPayload } from '../../js_sdk/utils/couponActivityTypes.js';
 
   const db = uniCloud.database();
   const dbCollectionName = 'coupon-activities';
@@ -65,7 +72,7 @@
     data() {
       const formData = {
         name: '',
-        type: 'login_reward',
+        type: 'register_reward',
         coupon_id: '',
         target_role: 'parent',
         status: 'active',
@@ -78,11 +85,7 @@
       return {
         formData,
         formOptions: {
-          type_localdata: [
-            { value: 'login_reward', text: '登录送券' },
-            { value: 'invite_reward', text: '邀请送券' },
-            { value: 'flash_sale', text: '限时抢券' }
-          ],
+          type_localdata: ACTIVITY_TYPES,
           coupon_localdata: [],
           target_role_localdata: [
             { value: 'parent', text: '家长' },
@@ -99,8 +102,13 @@
         }
       }
     },
+    computed: {
+      typeHint() {
+        const type = Array.isArray(this.formData.type) ? this.formData.type[0] : this.formData.type
+        return ACTIVITY_TYPE_HINTS[type] || ''
+      }
+    },
     onLoad() {
-      // 加载可选优惠券模板
       db.collection('coupons')
         .field('name,_id,status')
         .get()
@@ -132,18 +140,7 @@
         })
       },
       submitForm(value) {
-        const payload = { ...value }
-        // 日期字符串转时间戳
-        if (payload.start_time) {
-          payload.start_time = new Date(payload.start_time).getTime()
-        }
-        if (payload.end_time) {
-          payload.end_time = new Date(payload.end_time).getTime()
-        }
-        // 数字字段转 int
-        payload.total_stock = payload.total_stock !== '' ? parseInt(payload.total_stock, 10) : -1
-        payload.per_user_limit = payload.per_user_limit !== '' ? parseInt(payload.per_user_limit, 10) : 1
-
+        const payload = normalizeActivityFormPayload(value)
         return db.collection(dbCollectionName).add(payload).then(() => {
           uni.showToast({ title: '新增成功' })
           this.getOpenerEventChannel().emit('refreshData')
@@ -159,3 +156,22 @@
   }
 </script>
 
+<style scoped>
+.form-tip {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: #f0f7ff;
+  border: 1px solid #d6e8ff;
+  border-radius: 8px;
+  color: #3d5a80;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.type-hint,
+.field-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #888;
+  line-height: 1.5;
+}
+</style>

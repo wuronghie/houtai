@@ -9,7 +9,7 @@
         <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="按名称搜索" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable" v-if="$canDeleteData()">批量删除</button>
       </view>
     </view>
     <view class="uni-container">
@@ -84,7 +84,7 @@
             <uni-td align="center">
               <view class="uni-group">
                 <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="primary">修改</button>
-                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn">删除</button>
+                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn" v-if="$canDeleteData()">删除</button>
               </view>
             </uni-td>
           </uni-tr>
@@ -98,7 +98,9 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere } from '../../js_sdk/validator/coupons.js';
+  
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { enumConverter, filterToWhere } from '../../js_sdk/validator/coupons.js';
 
   const db = uniCloud.database()
   const dbOrderBy = '' // 排序字段
@@ -244,6 +246,7 @@
         return this.selectedIndexs.map(i => dataList[i]._id)
       },
       delTable() {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(this.selectedItems(), {
           success: (res) => {
             this.$refs.table.clearSelection()
@@ -254,6 +257,7 @@
         this.selectedIndexs = e.detail.index
       },
       confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(id, {
           success: (res) => {
             this.$refs.table.clearSelection()

@@ -10,7 +10,7 @@
           class="search-input"
           type="text"
           v-model="keyword"
-          placeholder="搜索订单号/退款原因"
+          placeholder="搜索昵称/用户名/订单号/退款单ID/用户ID"
           @confirm="onSearch"
         />
         <button class="uni-button" size="mini" type="default" @click="onSearch">搜索</button>
@@ -35,6 +35,10 @@
         <view class="admin-metric admin-metric-success kpi-click" @click="onTab('success')">
           <text class="admin-metric-label">退款成功</text>
           <text class="admin-metric-value">{{ kpi.success }}</text>
+        </view>
+        <view class="admin-metric admin-metric-warning kpi-click" @click="onTab('teacher_pay_pending')">
+          <text class="admin-metric-label">教师课酬待补打</text>
+          <text class="admin-metric-value">{{ kpi.teacher_pay_pending || 0 }}</text>
         </view>
         <view class="admin-metric admin-metric-danger kpi-click" @click="onTab('rejected')">
           <text class="admin-metric-label">已驳回</text>
@@ -74,6 +78,13 @@
               >
                 教师：{{ teacherReviewText(item.teacher_review_status) }}
               </text>
+              <text
+                v-if="Number(item.teacher_income || 0) > 0"
+                class="teacher-badge"
+                :class="teacherPayBadgeClass(item)"
+              >
+                课酬：{{ teacherPayText(item) }}
+              </text>
             </view>
             <text class="refund-id admin-text-muted">退款单 {{ item._id }}</text>
           </view>
@@ -103,6 +114,14 @@
               <text class="meta-label">申请时间</text>
               <text class="meta-val">{{ formatTime(item.create_time) }}</text>
             </view>
+            <view v-if="Number(item.teacher_income || 0) > 0" class="meta-item">
+              <text class="meta-label">教师课酬</text>
+              <text class="meta-val">¥{{ formatAmount(item.teacher_income) }}</text>
+            </view>
+            <view v-if="item.teacher_pay_fail_reason" class="meta-item meta-item-full">
+              <text class="meta-label">打款失败原因</text>
+              <text class="meta-val text-danger">{{ item.teacher_pay_fail_reason }}</text>
+            </view>
           </view>
 
           <view v-if="item.reason || item.description" class="desc-block">
@@ -129,6 +148,14 @@
                 type="default"
                 @click="goReview(item)"
               >查看进度</button>
+              <button
+                v-if="canRepairTeacherPay(item)"
+                class="uni-button"
+                size="mini"
+                type="warn"
+                :disabled="repairingId === item._id"
+                @click="repairTeacherPay(item)"
+              >{{ repairingId === item._id ? '打款中...' : '补打教师课酬' }}</button>
               <button class="uni-button" size="mini" type="default" @click="goOrderDetail(item)">订单详情</button>
               <button class="uni-button" size="mini" type="default" @click="goChat(item)">聊天记录</button>
               <button
@@ -155,6 +182,9 @@
 </template>
 
 <script>
+import { requireAuditAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { PERMISSION } from '@/js_sdk/utils/adminAccess.js'
+
 export default {
   data() {
     return {
@@ -163,8 +193,9 @@ export default {
       pageSize: 20,
       total: 0,
       loading: false,
+      repairingId: '',
       keyword: '',
-      statusFilter: 'actionable',
+      statusFilter: 'pending',
       kpi: {
         total: 0,
         pending: 0,
@@ -172,20 +203,23 @@ export default {
         success: 0,
         rejected: 0,
         waiting_teacher: 0,
-        actionable: 0
+        actionable: 0,
+        teacher_pay_pending: 0
       },
       tabs: [
+        { label: '待审核', value: 'pending' },
         { label: '待平台审核', value: 'actionable' },
         { label: '待教师处理', value: 'waiting_teacher' },
-        { label: '待审核', value: 'pending' },
         { label: '处理中', value: 'processing' },
         { label: '已成功', value: 'success' },
+        { label: '教师课酬待补打', value: 'teacher_pay_pending' },
         { label: '已驳回', value: 'rejected' },
         { label: '全部', value: 'all' }
       ]
     }
   },
   onLoad(options) {
+    if (!requireAuditAccess(this, PERMISSION.AUDIT_REFUND)) return
     if (options.status) {
       this.statusFilter = options.status
     }
@@ -288,14 +322,90 @@ export default {
       return ['pending', 'processing'].includes(item.status)
     },
     canReview(item) {
-      return this.isPending(item) && item.teacher_review_status !== 'pending'
+      // 待审核/处理中均可由平台直接审核（含历史上「待教师处理」的单据）
+      return this.isPending(item)
     },
     reviewHint(item) {
-      if (this.canReview(item)) return '平台可进行审核'
-      if (this.isPending(item) && item.teacher_review_status === 'pending') return '等待教师先处理'
-      if (item.status === 'success' || item.status === 'completed') return '退款已完成'
+      if (this.canReview(item)) {
+        if (item.teacher_review_status === 'pending') return '可平台直接审核（未等教师）'
+        return '平台可进行审核'
+      }
+      if (item.status === 'success' || item.status === 'completed') {
+        if (this.canRepairTeacherPay(item)) return '家长已退款，教师课酬待补打'
+        return '退款已完成'
+      }
       if (item.status === 'rejected') return '退款已驳回'
       return ''
+    },
+    canRepairTeacherPay(item) {
+      if (!item) return false
+      if (item.need_teacher_repair === true) return true
+      if (!['success', 'completed'].includes(item.status)) return false
+      const teacherIncome = Number(item.teacher_income || 0)
+      if (teacherIncome <= 0 && item.course_type !== 'trial' && item.refund_type !== 'refund_cancel') {
+        return false
+      }
+      if (item.teacher_paid_wechat === true) return false
+      if (item.teacher_settled === true) {
+        const st = item.teacher_pay_status || ''
+        if (['ok', 'success', 'completed', 'wait_confirm', 'pending'].includes(st)) return false
+      }
+      if (['ok', 'success', 'completed', 'wait_confirm', 'pending'].includes(item.teacher_pay_status)) {
+        return false
+      }
+      return teacherIncome > 0 || item.course_type === 'trial' || item.refund_type === 'refund_cancel'
+    },
+    teacherPayText(item) {
+      if (this.canRepairTeacherPay(item)) return '待补打'
+      const st = item.teacher_pay_status || ''
+      if (st === 'wait_confirm') return '待教师确认'
+      if (st === 'pending') return '处理中'
+      if (item.teacher_settled || item.teacher_paid_wechat || ['ok', 'success', 'completed'].includes(st)) {
+        return '已打款'
+      }
+      return st || '未知'
+    },
+    teacherPayBadgeClass(item) {
+      if (this.canRepairTeacherPay(item)) return 'teacher-pay-pending'
+      if ((item.teacher_pay_status || '') === 'wait_confirm') return 'teacher-pending'
+      return 'teacher-approved'
+    },
+    async repairTeacherPay(item) {
+      if (!item || this.repairingId) return
+      const amountText = Number(item.teacher_income || 0) > 0
+        ? `¥${this.formatAmount(item.teacher_income)}`
+        : '教师 70% 课酬'
+      const ok = await new Promise((resolve) => {
+        uni.showModal({
+          title: '补打教师课酬',
+          content: `将向教师微信零钱发起转账（${amountText}）。家长退款已成功、教师未到账时使用。确认继续？`,
+          success: (r) => resolve(!!r.confirm)
+        })
+      })
+      if (!ok) return
+      this.repairingId = item._id
+      try {
+        const refundObj = uniCloud.importObject('payment-refund', { customUI: true })
+        const res = await refundObj.repairTeacherPay({
+          order_id: item.order_id || '',
+          appointment_id: item.appointment_id || '',
+          isAdmin: true
+        })
+        uni.showModal({
+          title: res.code === 0 ? '处理结果' : '补打失败',
+          content: res.message || (res.code === 0 ? '已处理' : '请查看云函数日志'),
+          showCancel: false
+        })
+        if (res.code === 0) this.refresh()
+      } catch (e) {
+        uni.showModal({
+          title: '补打失败',
+          content: e.message || '网络异常',
+          showCancel: false
+        })
+      } finally {
+        this.repairingId = ''
+      }
     },
     formatAmount(val) {
       return Number(val || 0).toFixed(2)
@@ -432,6 +542,20 @@ export default {
 .teacher-approved {
   background: #f0f9eb;
   color: #67c23a;
+}
+
+.teacher-pay-pending {
+  background: #fef0f0;
+  color: #f56c6c;
+  font-weight: 600;
+}
+
+.meta-item-full {
+  grid-column: 1 / -1;
+}
+
+.text-danger {
+  color: #f56c6c;
 }
 
 .teacher-rejected {

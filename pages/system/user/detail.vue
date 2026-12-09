@@ -7,7 +7,7 @@
 			<!-- 头部：头像 + 主要身份 + 快捷操作 -->
 			<view class="hero-card">
 				<view class="hero-main">
-					<image v-if="user.avatar" :src="user.avatar" mode="aspectFill" class="hero-avatar" />
+					<image v-if="user.avatar" :src="displayImageUrl(user.avatar)" mode="aspectFill" class="hero-avatar" />
 					<view v-else class="hero-avatar hero-avatar-empty">
 						<text>{{ (user.nickname || user.username || 'U').slice(0, 1).toUpperCase() }}</text>
 					</view>
@@ -18,7 +18,7 @@
 							<text class="audit-badge" :class="statusBadgeClass">{{ statusText }}</text>
 						</view>
 						<view class="hero-meta">
-							<text class="hero-meta-item">ID：<text class="mono">{{ user._id }}</text></text>
+							<text class="hero-meta-item id-copy" @click="copyText(user._id, '用户ID')" title="点击复制用户ID">ID：<text class="mono">{{ user._id }}</text></text>
 							<text class="hero-meta-item" v-if="user.mobile">手机：{{ user.mobile }}</text>
 							<text class="hero-meta-item" v-if="user.username">用户名：{{ user.username }}</text>
 							<text class="hero-meta-item">注册：{{ formatDate(user.register_date) }}</text>
@@ -264,6 +264,7 @@
 </template>
 
 <script>
+import { displayImageUrl } from '../../../js_sdk/utils/cloudFile.js'
 const db = uniCloud.database()
 const dbCmd = db.command
 
@@ -387,6 +388,7 @@ export default {
 		}
 	},
 	methods: {
+		displayImageUrl,
 		getResultList(res) {
 			if (res && Array.isArray(res.data)) return res.data
 			if (res && res.result && Array.isArray(res.result.data)) return res.result.data
@@ -415,7 +417,11 @@ export default {
 		async loadAll() {
 			this.loading = true
 			try {
-				const userRes = await db.collection('uni-id-users').doc(this.userId).get()
+				// 显式排除 password 等敏感字段，避免触发 uni-id-users.password.read 权限校验失败
+				const userRes = await db.collection('uni-id-users')
+					.doc(this.userId)
+					.field('_id,username,nickname,avatar,avatar_file,gender,mobile,mobile_confirmed,email,email_confirmed,role,status,score,tags,comment,dcloud_appid,wx_unionid,qq_unionid,register_date,last_login_date,last_login_ip,my_invite_code,inviter_uid,invite_time,parent_info')
+					.get()
 				const userList = this.getResultList(userRes)
 				const u = userList[0] || null
 				if (!u) {
@@ -591,7 +597,9 @@ export default {
 		goAppointmentList() { uni.navigateTo({ url: '/pages/appointments/list' }) },
 		goAppointmentDetail(id) { uni.navigateTo({ url: '/pages/appointments/detail?id=' + id }) },
 		goChatList() { uni.navigateTo({ url: '/pages/chat-conversations/list' }) },
-		goChatMessages(convId) { uni.navigateTo({ url: '/pages/chat-messages/list?conversation_id=' + convId }) },
+		goChatMessages(convId) {
+			uni.navigateTo({ url: '/pages/chat-conversations/messages?conversation_id=' + convId })
+		},
 		goEdit() { uni.navigateTo({ url: '/pages/system/user/edit?id=' + this.userId }) },
 		goUserCoupons() { uni.navigateTo({ url: '/pages/user-coupons/list?user_id=' + this.userId }) },
 		goTeacherEdit() {
@@ -708,6 +716,16 @@ export default {
 .hero-meta-item {
 	font-size: 12px;
 	color: #888;
+}
+
+.hero-meta-item.id-copy {
+	color: #2979ff;
+	cursor: pointer;
+	user-select: none;
+}
+
+.hero-meta-item.id-copy:hover {
+	text-decoration: underline;
 }
 
 .hero-actions {

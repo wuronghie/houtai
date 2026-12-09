@@ -76,8 +76,44 @@
         <view class="info-item" v-if="refundData.images && refundData.images.length > 0">
           <text class="label">凭证图片：</text>
           <view class="image-list">
-            <image v-for="(img, idx) in refundData.images" :key="idx" :src="img" mode="aspectFill" class="refund-image" @click="previewImage(img, refundData.images)"></image>
+            <image v-for="(img, idx) in refundData.images" :key="idx" :src="displayImageUrl(img)" mode="aspectFill" class="refund-image" @click="previewImage(displayImageUrl(img), (refundData.images || []).map(displayImageUrl))"></image>
           </view>
+        </view>
+      </uni-card>
+
+      <!-- 教师课酬打款状态（审核通过后必须关注） -->
+      <uni-card
+        v-if="showTeacherPayCard"
+        title="教师课酬打款"
+        :is-shadow="false"
+        is-full
+      >
+        <view class="info-item">
+          <text class="label">应打课酬：</text>
+          <text class="value amount">¥{{ teacherIncomeText }}</text>
+        </view>
+        <view class="info-item">
+          <text class="label">打款状态：</text>
+          <text class="value" :class="needTeacherRepair ? 'status-rejected' : 'status-success'">
+            {{ teacherPayStatusText }}
+          </text>
+        </view>
+        <view class="info-item" v-if="teacherPayFailReason">
+          <text class="label">失败原因：</text>
+          <text class="value status-rejected">{{ teacherPayFailReason }}</text>
+        </view>
+        <view v-if="needTeacherRepair" class="repair-tip">
+          家长退款已成功，但教师微信打款未成功。请点击下方「补打教师课酬」重试，直到成功或待确认。
+        </view>
+        <view class="repair-actions" v-if="needTeacherRepair">
+          <button
+            class="uni-button"
+            type="warn"
+            size="mini"
+            :loading="repairing"
+            :disabled="repairing"
+            @click="repairTeacherPay"
+          >补打教师课酬</button>
         </view>
       </uni-card>
 
@@ -202,6 +238,10 @@
 </template>
 
 <script>
+  import { requireAuditAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+  import { displayImageUrl } from '../../js_sdk/utils/cloudFile.js'
+  import { PERMISSION } from '@/js_sdk/utils/adminAccess.js'
+
   const db = uniCloud.database()
 
   export default {
@@ -214,6 +254,7 @@
         teacherName: '',
         loading: true,
         reviewing: false,
+        repairing: false,
         reviewFormData: {
           opinion: ''
         },
@@ -237,23 +278,23 @@
         if (!this.refundData) {
           return false
         }
-        // 只有退款单待平台处理，且教师已处理/无需教师处理时，平台才显示审核按钮
-        if (!this.isRefundReviewPending) return false
-        return this.refundData.teacher_review_status !== 'pending'
+        // 待审核/处理中均可由平台直接审核
+        return this.isRefundReviewPending
       },
       reviewStatusTitle() {
         if (!this.refundData) return '未找到退款申请'
         if (this.canReview) return '平台可审核'
-        if (this.isTeacherReviewPending) return '等待教师先处理'
         if (this.refundData.status === 'success' || this.refundData.status === 'completed') return '退款已完成'
         if (this.refundData.status === 'rejected') return '退款已驳回'
         return '暂不可审核'
       },
       reviewStatusDesc() {
         if (!this.refundData) return ''
-        if (this.canReview) return '教师已处理或无需教师处理，平台可进行最终审核。'
-        if (this.isTeacherReviewPending) {
-          return `该异常退款需教师先处理，当前教师${this.teacherName ? '「' + this.teacherName + '」' : ''}尚未给出审核意见，平台暂不能通过/驳回。`
+        if (this.canReview) {
+          if (this.isTeacherReviewPending) {
+            return '家长已申请退款，平台可直接审核通过或驳回（无需等待教师）。'
+          }
+          return '平台可进行最终审核，通过后将按退款金额原路退回。'
         }
         if (this.refundData.status === 'success' || this.refundData.status === 'completed') return '该退款申请已经完成处理，无需再次审核。'
         if (this.refundData.status === 'rejected') return '该退款申请已被驳回，无需再次审核。'
@@ -262,9 +303,52 @@
       refundAmount() {
         if (!this.refundData) return '0.00'
         return Number(this.refundData.amount || 0).toFixed(2)
+      },
+      teacherIncomeText() {
+        const fromRefund = Number(this.refundData && this.refundData.teacher_income || 0)
+        const fromApt = Number(this.appointmentData && this.appointmentData.teacher_income || 0)
+        const val = fromRefund > 0 ? fromRefund : fromApt
+        return val.toFixed(2)
+      },
+      showTeacherPayCard() {
+        if (!this.refundData) return false
+        if (!['success', 'completed', 'processing'].includes(this.refundData.status)) return false
+        const income = Number(this.teacherIncomeText)
+        const isTrial = (this.appointmentData && this.appointmentData.course_type === 'trial') ||
+          this.refundData.refund_type === 'refund_cancel' ||
+          income > 0
+        return isTrial && income > 0
+      },
+      needTeacherRepair() {
+        if (!this.showTeacherPayCard) return false
+        if (this.appointmentData && this.appointmentData.teacher_paid_wechat) return false
+        if (this.refundData.teacher_settled === true) {
+          const st = this.refundData.teacher_pay_status || ''
+          if (['ok', 'success', 'completed', 'wait_confirm', 'pending'].includes(st)) return false
+        }
+        const st = this.refundData.teacher_pay_status ||
+          (this.appointmentData && this.appointmentData.teacher_pay_status) || ''
+        if (['ok', 'success', 'completed', 'wait_confirm', 'pending'].includes(st)) return false
+        return true
+      },
+      teacherPayStatusText() {
+        if (this.needTeacherRepair) return '未打款 / 打款失败（需补打）'
+        const st = this.refundData.teacher_pay_status ||
+          (this.appointmentData && this.appointmentData.teacher_pay_status) || ''
+        if (st === 'wait_confirm') return '已发起，待教师微信确认收款'
+        if (st === 'pending') return '微信处理中'
+        if (this.refundData.teacher_settled || (this.appointmentData && this.appointmentData.teacher_paid_wechat)) {
+          return '已打款成功'
+        }
+        return st || '未知'
+      },
+      teacherPayFailReason() {
+        return this.refundData.teacher_pay_fail_reason ||
+          (this.appointmentData && this.appointmentData.teacher_pay_fail_reason) || ''
       }
     },
     onLoad(options) {
+      if (!requireAuditAccess(this, PERMISSION.AUDIT_REFUND)) return
       if (options.appointment_id) {
         this.appointmentId = options.appointment_id
         this.loadRefundData()
@@ -279,6 +363,7 @@
       }
     },
     methods: {
+      displayImageUrl,
       async loadRefundData() {
         try {
           this.loading = true
@@ -470,9 +555,8 @@
           return
         }
         
-        const actionText = action === 'approve' ? '通过' : '驳回'
         const confirmContent = action === 'approve' 
-          ? `确定要通过该退款申请吗？\n\n退款金额：¥${this.refundAmount}\n通过后将自动执行退款操作，退款将原路返回用户账户。`
+          ? `确定要通过该退款申请吗？\n\n家长退款：¥${this.refundAmount}\n试课单将同时尝试向教师打 70% 课酬到微信零钱。\n若教师打款失败，审核页会提示并可「补打教师课酬」。`
           : `确定要驳回该退款申请吗？\n\n建议填写驳回原因，以便用户了解情况。`
         
         uni.showModal({
@@ -487,6 +571,42 @@
           }
         })
       },
+      async repairTeacherPay() {
+        if (!this.refundData || this.repairing) return
+        const ok = await new Promise((resolve) => {
+          uni.showModal({
+            title: '补打教师课酬',
+            content: `确认向教师微信零钱补打 ¥${this.teacherIncomeText}？`,
+            success: (r) => resolve(!!r.confirm)
+          })
+        })
+        if (!ok) return
+        this.repairing = true
+        try {
+          const paymentRefund = uniCloud.importObject('payment-refund', { customUI: true })
+          const res = await paymentRefund.repairTeacherPay({
+            order_id: this.refundData.order_id || (this.orderData && this.orderData._id) || '',
+            appointment_id: this.appointmentId || this.refundData.appointment_id || '',
+            isAdmin: true
+          })
+          uni.showModal({
+            title: res.code === 0 ? '补打结果' : '补打失败',
+            content: res.message || (res.code === 0 ? '已处理' : '请查看云函数日志'),
+            showCancel: false
+          })
+          await this.loadRefundData()
+          const eventChannel = this.getOpenerEventChannel()
+          if (eventChannel) eventChannel.emit('refreshData')
+        } catch (e) {
+          uni.showModal({
+            title: '补打失败',
+            content: e.message || '网络异常',
+            showCancel: false
+          })
+        } finally {
+          this.repairing = false
+        }
+      },
       async submitReview(action) {
         try {
           this.reviewing = true
@@ -500,26 +620,41 @@
           })
           
           if (result.code === 0) {
-            const successMessage = action === 'approve' 
-              ? `审核通过，退款已处理\n退款金额：¥${this.refundAmount}`
+            const eventChannel = this.getOpenerEventChannel()
+            if (eventChannel) eventChannel.emit('refreshData')
+
+            if (action === 'approve' && result.data && result.data.need_teacher_repair) {
+              const failReason = result.data.teacher_pay_fail_reason || '未知原因'
+              uni.showModal({
+                title: '家长退款已成功',
+                content: `教师课酬打款失败：${failReason}\n\n是否立即补打教师课酬？`,
+                confirmText: '立即补打',
+                cancelText: '稍后处理',
+                success: async (modalRes) => {
+                  await this.loadRefundData()
+                  if (modalRes.confirm) {
+                    await this.repairTeacherPay()
+                  }
+                }
+              })
+              return
+            }
+
+            const successMessage = action === 'approve'
+              ? (result.message || `审核通过，退款已处理\n退款金额：¥${this.refundAmount}`)
               : '已驳回退款申请'
-            
+
             uni.showModal({
               title: '审核成功',
               content: successMessage,
               showCancel: false,
               success: () => {
-                // 刷新数据
                 this.loadRefundData()
-                // 通知列表页刷新
-                const eventChannel = this.getOpenerEventChannel()
-                if (eventChannel) {
-                  eventChannel.emit('refreshData')
+                if (action !== 'approve' || !(result.data && result.data.need_teacher_repair)) {
+                  setTimeout(() => {
+                    uni.navigateBack()
+                  }, 1200)
                 }
-                // 延迟返回，让用户看到成功提示
-                setTimeout(() => {
-                  uni.navigateBack()
-                }, 1500)
               }
             })
           } else {
@@ -755,6 +890,20 @@
     font-weight: bold;
   }
   
+  .repair-tip {
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: #fef0f0;
+    color: #f56c6c;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .repair-actions {
+    margin-top: 12px;
+  }
+
   .status-pending {
     color: #e6a23c;
   }

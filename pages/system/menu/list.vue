@@ -64,7 +64,7 @@
 											size="mini" type="primary">{{ $t('common.button.edit') }}
 									</button>
 									<button
-										v-if="item.menu_id !== 'system_menu' && item.menu_id !== 'system_management'"
+										v-if="$canDeleteData() && item.menu_id !== 'system_menu' && item.menu_id !== 'system_management'"
 										@click="confirmDelete(item)" class="uni-button" size="mini"
 										type="warn">{{ $t('common.button.delete') }}
 									</button>
@@ -113,6 +113,8 @@
 </template>
 
 <script>
+
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
 import {
 	buildMenus
 } from '../../../components/uni-data-menu/util.js'

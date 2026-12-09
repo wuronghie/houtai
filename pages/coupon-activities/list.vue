@@ -3,14 +3,17 @@
     <view class="uni-header">
       <view class="uni-group">
         <view class="uni-title">优惠活动配置</view>
-        <view class="uni-sub-title">配置登录送券、邀请送券、限时抢券等活动</view>
+        <view class="uni-sub-title">配置首次注册送券、登录送券、邀请送券；启用后新用户会自动领取</view>
       </view>
       <view class="uni-group">
         <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="按活动名称搜索" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增活动</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable" v-if="$canDeleteData()">批量删除</button>
       </view>
+    </view>
+    <view class="help-bar">
+      点「记录」或发放数字，可查看该活动每一张自动发券记录。已有用户可点「补发」。全部自动发券记录也可在「用户优惠券」里筛「自动发放」。
     </view>
     <view class="uni-container">
       <unicloud-db
@@ -52,10 +55,7 @@
           <uni-tr v-for="(item,index) in data" :key="index">
             <uni-td align="center">{{item.name}}</uni-td>
             <uni-td align="center">
-              <text v-if="item.type === 'login_reward'">登录送券</text>
-              <text v-else-if="item.type === 'invite_reward'">邀请送券</text>
-              <text v-else-if="item.type === 'flash_sale'">限时抢券</text>
-              <text v-else>{{item.type}}</text>
+              <text>{{ activityTypeText(item.type) }}</text>
             </uni-td>
             <uni-td align="center">
               <view class="coupon-name">{{ activityCouponNameMap[item.coupon_id] || '-' }}</view>
@@ -79,14 +79,18 @@
               <view>每人限领：{{item.per_user_limit === 0 ? '不限' : item.per_user_limit}}</view>
             </uni-td>
             <uni-td align="center">
-              <text class="stat-txt">已发放 <text class="stat-num">{{ activityStatsMap[item._id] ? activityStatsMap[item._id].issued : 0 }}</text></text>
-              <text class="stat-txt"> / 已使用 <text class="stat-num used">{{ activityStatsMap[item._id] ? activityStatsMap[item._id].used : 0 }}</text></text>
+              <view class="stat-link" @click="goRecords(item)">
+                <text class="stat-txt">已发放 <text class="stat-num">{{ activityStatsMap[item._id] ? activityStatsMap[item._id].issued : 0 }}</text></text>
+                <text class="stat-txt"> / 已使用 <text class="stat-num used">{{ activityStatsMap[item._id] ? activityStatsMap[item._id].used : 0 }}</text></text>
+              </view>
             </uni-td>
             <uni-td align="center">{{item.remark}}</uni-td>
             <uni-td align="center">
               <view class="uni-group">
+                <button @click="goRecords(item)" class="uni-button" size="mini">记录</button>
+                <button @click="goBatch(item)" class="uni-button" size="mini">补发</button>
                 <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="primary">修改</button>
-                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn">删除</button>
+                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn" v-if="$canDeleteData()">删除</button>
               </view>
             </uni-td>
           </uni-tr>
@@ -100,7 +104,10 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere } from '../../js_sdk/validator/coupon-activities.js';
+  
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { enumConverter, filterToWhere } from '../../js_sdk/validator/coupon-activities.js';
+import { ACTIVITY_TYPES, activityTypeText } from '../../js_sdk/utils/couponActivityTypes.js';
 
   const db = uniCloud.database()
   const dbOrderBy = 'create_time desc' // 排序字段
@@ -126,11 +133,7 @@
           pageSize,
           pageCurrent,
           filterData: {
-            "type_localdata": [
-              { "value": "login_reward", "text": "登录送券" },
-              { "value": "invite_reward", "text": "邀请送券" },
-              { "value": "flash_sale", "text": "限时抢券" }
-            ],
+            "type_localdata": ACTIVITY_TYPES,
             "target_role_localdata": [
               { "value": "parent", "text": "家长" },
               { "value": "teacher", "text": "教师" },
@@ -155,8 +158,21 @@
       this.$refs.udb.loadData()
     },
     methods: {
+      activityTypeText,
+      goRecords(item) {
+        if (!item || !item._id) return
+        uni.navigateTo({
+          url: '/pages/user-coupons/list?activity_id=' + item._id
+        })
+      },
+      goBatch(item) {
+        if (!item || !item._id) return
+        uni.navigateTo({
+          url: '/pages/user-coupons/batch?activity_id=' + item._id
+        })
+      },
       formatDate(ts) {
-        if (!ts) return '--'
+        if (!ts) return '不限'
         try {
           const d = new Date(ts)
           const y = d.getFullYear()
@@ -164,7 +180,7 @@
           const day = String(d.getDate()).padStart(2, '0')
           return `${y}-${m}-${day}`
         } catch (e) {
-          return '--'
+          return '不限'
         }
       },
       async onqueryload(data) {
@@ -181,16 +197,18 @@
             cList.forEach(c => { this.activityCouponNameMap[c._id] = c.name })
           }
           if (activityIds.length) {
-            const ur = await db.collection('user-coupons').where({ activity_id: dbCmd.in(activityIds) }).field('activity_id,status').get()
-            const uList = ur.result?.data || ur.data || []
-            activityIds.forEach(id => { this.activityStatsMap[id] = { issued: 0, used: 0 } })
-            uList.forEach(item => {
-              if (this.activityStatsMap[item.activity_id]) {
-                this.activityStatsMap[item.activity_id].issued += 1
-                if (item.status === 'used') this.activityStatsMap[item.activity_id].used += 1
+            const stats = {}
+            await Promise.all(activityIds.map(async (id) => {
+              const [issuedRes, usedRes] = await Promise.all([
+                db.collection('user-coupons').where({ activity_id: id }).count(),
+                db.collection('user-coupons').where({ activity_id: id, status: 'used' }).count()
+              ])
+              stats[id] = {
+                issued: issuedRes.total ?? issuedRes.result?.total ?? 0,
+                used: usedRes.total ?? usedRes.result?.total ?? 0
               }
-            })
-            this.activityStatsMap = { ...this.activityStatsMap }
+            }))
+            this.activityStatsMap = stats
           }
         } catch (e) {
           console.error('activity stats', e)
@@ -242,6 +260,7 @@
         return this.selectedIndexs.map(i => dataList[i]._id)
       },
       delTable() {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(this.selectedItems(), {
           success: (res) => {
             this.$refs.table.clearSelection()
@@ -252,6 +271,7 @@
         this.selectedIndexs = e.detail.index
       },
       confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(id, {
           success: (res) => {
             this.$refs.table.clearSelection()
@@ -291,4 +311,16 @@
   .stat-txt { font-size: 12px; color: #666; }
   .stat-num { font-weight: 600; color: #1890ff; }
   .stat-num.used { color: #52c41a; }
+  .stat-link { cursor: pointer; }
+  .stat-link:hover .stat-num { text-decoration: underline; }
+  .help-bar {
+    margin: 0 15px 12px;
+    padding: 10px 14px;
+    background: #f0f7ff;
+    border: 1px solid #d6e8ff;
+    border-radius: 8px;
+    color: #3d5a80;
+    font-size: 13px;
+    line-height: 1.6;
+  }
 </style>

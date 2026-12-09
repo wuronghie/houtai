@@ -7,7 +7,7 @@
 				<button class="uni-button hide-on-phone" type="default" size="mini" @click="search">{{$t('common.button.search')}}</button>
 				<button class="uni-button" type="primary" size="mini" @click="navigateTo('./add')">{{$t('common.button.add')}}</button>
 				<button class="uni-button" type="warn" size="mini" :disabled="!selectedIndexs.length"
-					@click="delTable">{{$t('common.button.batchDelete')}}</button>
+					@click="delTable" v-if="$canDeleteData()">{{$t('common.button.batchDelete')}}</button>
 				<!-- #ifdef H5 -->
 				<download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData"
 					:type="exportExcel.type" :name="exportExcel.filename">
@@ -50,7 +50,7 @@
 								<button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini"
 									type="primary">{{$t('common.button.edit')}}</button>
 								<button @click="confirmDelete(item._id)" class="uni-button" size="mini"
-									type="warn">{{$t('common.button.delete')}}</button>
+									type="warn" v-if="$canDeleteData()">{{$t('common.button.delete')}}</button>
 							</view>
 						</uni-td>
 					</uni-tr>
@@ -68,7 +68,9 @@
 </template>
 
 <script>
-	import {
+	
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import {
 		enumConverter,
 		filterToWhere
 	} from '@/js_sdk/validator/uni-id-roles.js';
@@ -185,6 +187,7 @@
 			},
 			// 批量删除
 			delTable() {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(this.selectedItems(), {
 					success: (res) => {
 						this.$refs.table.clearSelection()
@@ -196,6 +199,7 @@
 				this.selectedIndexs = e.detail.index
 			},
 			confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(id, {
 					success: (res) => {
 						this.$refs.table.clearSelection()

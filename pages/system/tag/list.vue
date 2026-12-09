@@ -7,7 +7,7 @@
 				<button class="uni-button hide-on-phone" type="default" size="mini" @click="search">搜索</button>
 				<button class="uni-button" type="primary" size="mini" @click="navigateTo('./add')">新增</button>
 				<button class="uni-button" type="warn" size="mini" :disabled="!selectedIndexs.length"
-					@click="delTable">批量删除</button>
+					@click="delTable" v-if="$canDeleteData()">批量删除</button>
 				<download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData"
 					:type="exportExcel.type" :name="exportExcel.filename">
 					<button class="uni-button" type="primary" size="mini">导出 Excel</button>
@@ -50,7 +50,7 @@
 								<button @click="navigateTo('./edit?id=' + item._id, false)" class="uni-button" size="mini"
 									type="primary">修改</button>
 								<button @click="confirmDelete(item._id)" class="uni-button" size="mini"
-									type="warn">删除</button>
+									type="warn" v-if="$canDeleteData()">删除</button>
 							</view>
 						</uni-td>
 					</uni-tr>
@@ -74,6 +74,8 @@
 </template>
 
 <script>
+
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
 import {
 	enumConverter,
 	filterToWhere
@@ -192,6 +194,7 @@ export default {
 		},
 		// 批量删除
 		delTable() {
+        if (!requireDeleteAccess(this)) return
 			this.$refs.udb.remove(this.selectedItems(), {
 				success: (res) => {
 					this.$refs.table.clearSelection()
@@ -203,6 +206,7 @@ export default {
 			this.selectedIndexs = e.detail.index
 		},
 		confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
 			this.$refs.udb.remove(id, {
 				success: (res) => {
 					this.$refs.table.clearSelection()

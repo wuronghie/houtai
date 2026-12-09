@@ -6,6 +6,14 @@
 				<text class="admin-page-sub">卡片视图集中处理待办；通过后教师端广场可见</text>
 			</view>
 			<view class="admin-page-actions">
+				<input
+					class="search-input"
+					type="text"
+					v-model="keyword"
+					placeholder="搜索学生姓名/招募ID/家长ID"
+					@confirm="onSearch"
+				/>
+				<button class="uni-button" size="mini" type="default" @click="onSearch">搜索</button>
 				<button class="uni-button" size="mini" type="default" @click="refresh">刷新</button>
 			</view>
 		</view>
@@ -65,7 +73,7 @@
 				<view v-for="item in list" :key="item._id" class="recruit-card admin-card">
 					<view class="card-top">
 						<view class="title-row">
-							<text class="recruit-title">{{ item.display_name || '未命名' }}</text>
+							<text class="recruit-title">{{ parentLabel(item) }}</text>
 							<text class="audit-badge" :class="auditBadgeClass(item.audit_status)">{{ auditText(item) }}</text>
 							<text class="status-chip" :class="'status-' + (item.status || 'open')">{{ statusText(item.status) }}</text>
 						</view>
@@ -73,6 +81,10 @@
 					</view>
 
 					<view class="meta-grid">
+						<view class="meta-item">
+							<text class="meta-label">学生姓名</text>
+							<text class="meta-val">{{ item.student_name || '—' }}</text>
+						</view>
 						<view class="meta-item">
 							<text class="meta-label">科目 / 年级</text>
 							<text class="meta-val">{{ item.subject || '—' }} · {{ item.student_grade || '—' }}</text>
@@ -84,6 +96,14 @@
 						<view class="meta-item">
 							<text class="meta-label">授课方式</text>
 							<text class="meta-val">{{ lessonModeText(item.lesson_mode) }}</text>
+						</view>
+						<view class="meta-item">
+							<text class="meta-label">招募金额</text>
+							<text class="meta-val">{{ budgetText(item) }}</text>
+						</view>
+						<view class="meta-item">
+							<text class="meta-label">预计信息费</text>
+							<text class="meta-val">{{ infoFeeText(item) }}</text>
 						</view>
 						<view class="meta-item">
 							<text class="meta-label">家长 ID</text>
@@ -146,6 +166,8 @@
 </template>
 
 <script>
+import { requireAuditAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { PERMISSION } from '@/js_sdk/utils/adminAccess.js'
 export default {
 	data() {
 		return {
@@ -154,6 +176,7 @@ export default {
 			pageSize: 20,
 			total: 0,
 			loading: false,
+			keyword: '',
 			auditFilter: 'all',
 			kpi: {
 				total: 0,
@@ -172,6 +195,7 @@ export default {
 		}
 	},
 	onLoad() {
+		if (!requireAuditAccess(this, PERMISSION.AUDIT_RECRUITMENT)) return
 		this.refresh()
 	},
 	methods: {
@@ -199,6 +223,12 @@ export default {
 				// ignore
 			}
 		},
+		parentLabel(item) {
+			const name = String((item && item.student_name) || '').trim()
+			if (name) return name + '家长'
+			if (item && item.parent_label) return item.parent_label
+			return '家长'
+		},
 		studentGenderText(gender) {
 			if (gender === 'male' || gender === 1 || gender === '1') return '男孩'
 			if (gender === 'female' || gender === 2 || gender === '2') return '女孩'
@@ -208,6 +238,21 @@ export default {
 			if (m === 'online') return '线上'
 			if (m === 'offline') return '线下'
 			return m || '—'
+		},
+		budgetText(item) {
+			const min = Number(item && item.budget_min)
+			const max = Number(item && item.budget_max)
+			const hasMin = Number.isFinite(min) && min > 0
+			const hasMax = Number.isFinite(max) && max > 0
+			if (hasMin && hasMax) return `${min} - ${max} 元/小时`
+			if (hasMin) return `${min} 元/小时起`
+			if (hasMax) return `最高 ${max} 元/小时`
+			return '未填写'
+		},
+		infoFeeText(item) {
+			const min = Number(item && item.budget_min)
+			if (!Number.isFinite(min) || min <= 0) return '—'
+			return `¥${(min * 2).toFixed(2)}（下限×2小时）`
 		},
 		statusText(s) {
 			if (s === 'open') return '在招'
@@ -244,11 +289,17 @@ export default {
 			this.page = 1
 			this.load()
 		},
+		onSearch() {
+			this.page = 1
+			this.load()
+		},
 		async load() {
 			this.loading = true
 			try {
 				const rc = uniCloud.importObject('recruitment-center', { customUI: true })
 				const payload = { page: this.page, pageSize: this.pageSize }
+				const kw = (this.keyword || '').trim()
+				if (kw) payload.keyword = kw
 				if (this.auditFilter === 'closed') {
 					payload.status = 'closed'
 				} else if (this.auditFilter !== 'all') {
@@ -317,6 +368,15 @@ export default {
 </script>
 
 <style scoped>
+.search-input {
+	width: 220px;
+	height: 30px;
+	padding: 0 10px;
+	border: 1px solid #dcdfe6;
+	border-radius: 4px;
+	font-size: 13px;
+	margin-right: 8px;
+}
 .kpi-click {
 	cursor: pointer;
 	transition: box-shadow 0.15s ease, transform 0.1s ease;

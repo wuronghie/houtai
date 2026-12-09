@@ -6,10 +6,10 @@
         <view class="uni-sub-title"></view>
       </view>
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="请输入搜索内容" />
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索昵称/用户名/教师ID/显示名称" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable" v-if="$canDeleteData()">批量删除</button>
         <download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData" :type="exportExcel.type" :name="exportExcel.filename">
           <button class="uni-button" type="primary" size="mini">导出 Excel</button>
         </download-excel>
@@ -26,7 +26,7 @@
             <uni-th align="center" style="width:100px;">科目/年级</uni-th>
             <uni-th align="center" style="width:80px;" sortable @sort-change="sortChange($event, 'hourly_rate')">课时费</uni-th>
             <uni-th align="center" style="width:60px;" sortable @sort-change="sortChange($event, 'rating')">评分</uni-th>
-            <uni-th align="center" style="width:80px;" filter-type="select" :filter-data="options.filterData.school_localdata" @filter-change="filterChange($event, 'school')">院校</uni-th>
+            <uni-th align="center" style="width:80px;" filter-type="select" :filter-data="options.filterData.school_localdata" @filter-change="filterChange($event, 'school')">是否在读</uni-th>
             <uni-th align="center" style="width:80px;" filter-type="select" :filter-data="options.filterData.experience_localdata" @filter-change="filterChange($event, 'experience')">资历</uni-th>
             <uni-th align="center" style="width:60px;" sortable @sort-change="sortChange($event, 'is_verified')">认证</uni-th>
             <uni-th align="center" style="width:60px;" sortable @sort-change="sortChange($event, 'available')">预约</uni-th>
@@ -35,7 +35,7 @@
           <uni-tr v-for="(item,index) in data" :key="index">
             <uni-td align="center" style="word-break:break-all;font-size:12px;">{{item.display_name || '-'}}</uni-td>
             <uni-td align="center">
-              <image v-if="item.avatar" :src="item.avatar" :style="'width:40px;height:40px;object-fit:cover;border-radius:4px;'"></image>
+              <image v-if="item.avatar" :src="displayImageUrl(item.avatar)" :style="'width:40px;height:40px;object-fit:cover;border-radius:4px;'"></image>
               <text v-else style="font-size:12px;">-</text>
             </uni-td>
             <uni-td align="center" style="font-size:12px;line-height:1.4;">
@@ -54,7 +54,7 @@
                 <button @click="auditTeacher(item._id, item.teacher_id, true)" class="uni-button" size="mini" type="primary" style="font-size:11px;padding:2px 6px;">通过</button>
                 <button @click="auditTeacher(item._id, item.teacher_id, false)" class="uni-button" size="mini" style="font-size:11px;padding:2px 6px;">拒绝</button>
                 <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="default" style="font-size:11px;padding:2px 6px;">编辑</button>
-                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn" style="font-size:11px;padding:2px 6px;">删除</button>
+                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn" style="font-size:11px;padding:2px 6px;" v-if="$canDeleteData()">删除</button>
               </view>
             </uni-td>
           </uni-tr>
@@ -89,7 +89,7 @@
               
               <!-- 教师基本信息 -->
               <view style="background:#fff;padding:12px;border-radius:8px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,0.1);display:flex;align-items:flex-start;">
-                <image v-if="profileDetail.avatar" :src="profileDetail.avatar" mode="aspectFill" style="width:70px;height:70px;border-radius:8px;margin-right:12px;border:2px solid #e9ecef;"></image>
+                <image v-if="profileDetail.avatar" :src="displayImageUrl(profileDetail.avatar)" mode="aspectFill" style="width:70px;height:70px;border-radius:8px;margin-right:12px;border:2px solid #e9ecef;"></image>
                 <view style="flex:1;min-width:0;">
                   <view style="font-weight:bold;font-size:16px;color:#333;margin-bottom:6px;word-break:break-all;">{{ profileDetail.display_name }}</view>
                   <view style="color:#999;font-size:12px;margin-bottom:4px;">ID：{{ profileDetail.teacher_id }}</view>
@@ -123,7 +123,7 @@
                     <text style="color:#333;">{{ profileDetail.rating || '未设置' }}</text>
                   </view>
                   <view style="color:#333;line-height:1.6;">
-                    <text style="color:#999;display:block;font-size:12px;">院校</text>
+                    <text style="color:#999;display:block;font-size:12px;">是否在读</text>
                     <text style="color:#333;">{{ profileDetail.school || '未设置' }}</text>
                   </view>
                   <view style="color:#333;line-height:1.6;">
@@ -196,7 +196,7 @@
                   </view>
                   <view v-if="q.images && q.images.length > 0" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
                     <block v-for="(img,idx) in q.images" :key="idx">
-                      <image v-if="isImageUrl(img)" :src="img" mode="aspectFill" style="width:80px;height:80px;border-radius:4px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages(q.images, idx)"></image>
+                      <image v-if="isImageUrl(img)" :src="displayImageUrl(img)" mode="aspectFill" style="width:80px;height:80px;border-radius:4px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages(q.images, idx)"></image>
                       <view v-else>
                         <text style="color:#2979ff;font-size:12px;" @click="openAttachment(img)">附件：{{ fileName(img) }}</text>
                       </view>
@@ -210,14 +210,14 @@
                 <view style="font-weight:bold;margin-bottom:10px;color:#333;font-size:14px;padding-bottom:8px;border-bottom:1px solid #f0f0f0;">认证资料</view>
                 <view v-if="profileDetail.certification.teacher_cert" style="margin-bottom:12px;">
                   <view style="margin-bottom:6px;color:#333;font-size:13px;font-weight:500;">教师资格证</view>
-                  <image v-if="isImageUrl(profileDetail.certification.teacher_cert)" :src="profileDetail.certification.teacher_cert" mode="aspectFit" style="width:100%;max-height:200px;border-radius:6px;border:2px solid #e9ecef;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages([profileDetail.certification.teacher_cert], 0)"></image>
+                  <image v-if="isImageUrl(profileDetail.certification.teacher_cert)" :src="displayImageUrl(profileDetail.certification.teacher_cert)" mode="aspectFit" style="width:100%;max-height:200px;border-radius:6px;border:2px solid #e9ecef;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages([profileDetail.certification.teacher_cert], 0)"></image>
                   <view v-else>
                     <text style="color:#2979ff;font-size:12px;" @click="openAttachment(profileDetail.certification.teacher_cert)">查看附件：{{ fileName(profileDetail.certification.teacher_cert) }}</text>
                   </view>
                 </view>
                 <view v-if="profileDetail.certification.education_cert">
                   <view style="margin-bottom:6px;color:#333;font-size:13px;font-weight:500;">学历证明</view>
-                  <image v-if="isImageUrl(profileDetail.certification.education_cert)" :src="profileDetail.certification.education_cert" mode="aspectFit" style="width:100%;max-height:200px;border-radius:6px;border:2px solid #e9ecef;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages([profileDetail.certification.education_cert], 0)"></image>
+                  <image v-if="isImageUrl(profileDetail.certification.education_cert)" :src="displayImageUrl(profileDetail.certification.education_cert)" mode="aspectFit" style="width:100%;max-height:200px;border-radius:6px;border:2px solid #e9ecef;box-shadow:0 1px 3px rgba(0,0,0,0.1);" @click="previewImages([profileDetail.certification.education_cert], 0)"></image>
                   <view v-else>
                     <text style="color:#2979ff;font-size:12px;" @click="openAttachment(profileDetail.certification.education_cert)">查看附件：{{ fileName(profileDetail.certification.education_cert) }}</text>
                   </view>
@@ -270,12 +270,15 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere } from '../../js_sdk/validator/teacher-profiles.js';
+  
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { displayImageUrl } from '../../js_sdk/utils/cloudFile.js'
+import { enumConverter, filterToWhere } from '../../js_sdk/validator/teacher-profiles.js';
+  import { resolveUserIdsByKeyword, pushUserIdMatchConditions } from '../../js_sdk/utils/userSearch.js';
 
   const db = uniCloud.database()
   // 表查询配置
   const dbOrderBy = '' // 排序字段
-  const dbSearchFields = [] // 模糊搜索字段，支持模糊搜索的字段列表。联表查询格式: 主表字段名.副表字段名，例如用户表关联角色表 role.role_name
   // 分页配置
   const pageSize = 20
   const pageCurrent = 1
@@ -290,6 +293,7 @@
       return {
         collectionList: "teacher-profiles",
         query: '',
+        nameSearchUserIds: [],
         where: '',
         orderby: dbOrderBy,
         orderByFieldName: "",
@@ -325,7 +329,11 @@
               },
               {
                 "value": "专职老师",
-                "text": "专职老师"
+                "text": "专职老师（已毕业）"
+              },
+              {
+                "value": "专职老师（已毕业）",
+                "text": "专职老师（已毕业）"
               }
             ],
             "experience_localdata": [
@@ -344,6 +352,14 @@
               {
                 "value": "大二至大四（2年以上）",
                 "text": "大二至大四（2年以上）"
+              },
+              {
+                "value": "研究生在读",
+                "text": "研究生在读"
+              },
+              {
+                "value": "博士在读",
+                "text": "博士在读"
               },
               {
                 "value": "专职老师（1-3年）",
@@ -383,7 +399,7 @@
             "评价数量": "review_count",
             "个人介绍": "introduction",
             "教学区域": "teaching_areas",
-            "所在院校": "school",
+            "是否在读": "school",
             "教师资历": "experience",
             "附加标签": "tags",
             "是否已认证": "is_verified",
@@ -402,20 +418,28 @@
       this.$refs.udb.loadData()
     },
     methods: {
+      displayImageUrl,
       onqueryload(data) {
         this.exportExcelData = data
       },
       getWhere() {
         const query = this.query.trim()
-        if (!query) {
-          return ''
-        }
+        if (!query) return ''
         const queryRe = new RegExp(query, 'i')
-        return dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ')
+        const orParts = [
+          { _id: query },
+          { teacher_id: query },
+          { display_name: queryRe },
+          { contact_mobile: queryRe },
+          { real_name: queryRe }
+        ]
+        pushUserIdMatchConditions(orParts, this.nameSearchUserIds, ['teacher_id'])
+        return db.command.or(orParts)
       },
-      search() {
-        const newWhere = this.getWhere()
-        this.where = newWhere
+      async search() {
+        const query = this.query.trim()
+        this.nameSearchUserIds = query ? await resolveUserIdsByKeyword(query) : []
+        this.where = this.getWhere()
         this.$nextTick(() => {
           this.loadData()
         })
@@ -450,6 +474,7 @@
       },
       // 批量删除
       delTable() {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(this.selectedItems(), {
           success:(res) => {
             this.$refs.table.clearSelection()
@@ -461,6 +486,7 @@
         this.selectedIndexs = e.detail.index
       },
       confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(id, {
           success:(res) => {
             this.$refs.table.clearSelection()
@@ -661,7 +687,8 @@
         uni.previewImage({ urls, current: index || 0 })
       },
       isImageUrl(url) {
-        return /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(url || '')
+        const resolved = displayImageUrl(url) || url || ''
+        return /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(resolved)
       },
       fileName(url) {
         try {

@@ -6,10 +6,10 @@
         <view class="uni-sub-title"></view>
       </view>
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="请输入搜索内容" />
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索昵称/用户名/消息ID/会话ID/用户ID" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable" v-if="$canDeleteData()">批量删除</button>
         <download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData" :type="exportExcel.type" :name="exportExcel.filename">
           <button class="uni-button" type="primary" size="mini">导出 Excel</button>
         </download-excel>
@@ -55,7 +55,7 @@
             <uni-td align="center">
               <view class="uni-group">
                 <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="primary">修改</button>
-                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn">删除</button>
+                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn" v-if="$canDeleteData()">删除</button>
               </view>
             </uni-td>
           </uni-tr>
@@ -69,12 +69,14 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere } from '../../js_sdk/validator/chat-messages.js';
+  
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { enumConverter, filterToWhere } from '../../js_sdk/validator/chat-messages.js';
+  import { resolveUserIdsByKeyword, pushUserIdMatchConditions } from '../../js_sdk/utils/userSearch.js';
 
   const db = uniCloud.database()
   // 表查询配置
   const dbOrderBy = '' // 排序字段
-  const dbSearchFields = [] // 模糊搜索字段，支持模糊搜索的字段列表。联表查询格式: 主表字段名.副表字段名，例如用户表关联角色表 role.role_name
   // 分页配置
   const pageSize = 20
   const pageCurrent = 1
@@ -89,6 +91,8 @@
       return {
         collectionList: "chat-messages",
         query: '',
+        nameSearchUserIds: [],
+        routeWhere: null,
         where: '',
         orderby: dbOrderBy,
         orderByFieldName: "",
@@ -169,8 +173,10 @@
     },
     onLoad(options) {
       this._filter = {}
+      this.routeWhere = null
       if (options.conversation_id) {
-        this.where = { conversation_id: options.conversation_id }
+        this.routeWhere = { conversation_id: options.conversation_id }
+        this.where = this.routeWhere
       }
     },
     onReady() {
@@ -222,16 +228,28 @@
         }
       },
       getWhere() {
+        const dbCmd = db.command
+        const parts = []
+        if (this.routeWhere) parts.push(this.routeWhere)
         const query = this.query.trim()
-        if (!query) {
-          return ''
+        if (query) {
+          const orParts = [
+            { _id: query },
+            { conversation_id: query },
+            { sender_id: query },
+            { receiver_id: query }
+          ]
+          pushUserIdMatchConditions(orParts, this.nameSearchUserIds, ['sender_id', 'receiver_id'])
+          parts.push(dbCmd.or(orParts))
         }
-        const queryRe = new RegExp(query, 'i')
-        return dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ')
+        if (!parts.length) return ''
+        if (parts.length === 1) return parts[0]
+        return dbCmd.and(parts)
       },
-      search() {
-        const newWhere = this.getWhere()
-        this.where = newWhere
+      async search() {
+        const query = this.query.trim()
+        this.nameSearchUserIds = query ? await resolveUserIdsByKeyword(query) : []
+        this.where = this.getWhere()
         this.$nextTick(() => {
           this.loadData()
         })
@@ -266,6 +284,7 @@
       },
       // 批量删除
       delTable() {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(this.selectedItems(), {
           success:(res) => {
             this.$refs.table.clearSelection()
@@ -277,6 +296,7 @@
         this.selectedIndexs = e.detail.index
       },
       confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(id, {
           success:(res) => {
             this.$refs.table.clearSelection()

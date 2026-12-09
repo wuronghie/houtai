@@ -39,7 +39,7 @@ export default {
 		}
 	},
 	sideBar: { // 左侧菜单
-		// 配置静态菜单列表（放置在用户被授权的菜单列表下边）
+		// 普通管理员(auditor)与超管可见全部静态菜单；删除能力由页面 $canDeleteData / schema 限制
 		staticMenu: [{
 			// 1. 数据统计
 			menu_id: "biz-stats",
@@ -99,17 +99,20 @@ export default {
 				menu_id: "audit-teachers",
 				text: '教师审核',
 				icon: 'admin-icons-table',
-				value: '/pages/audit/teachers'
+				value: '/pages/audit/teachers',
+				permission: 'AUDIT_TEACHER'
 			}, {
 				menu_id: "refunds-list",
 				text: '退款审核',
 				icon: 'admin-icons-table',
-				value: '/pages/refunds/list'
+				value: '/pages/refunds/list',
+				permission: 'AUDIT_REFUND'
 			}, {
 				menu_id: "recruitment-list",
 				text: '家长招募',
 				icon: 'admin-icons-table',
-				value: '/pages/recruitment/list'
+				value: '/pages/recruitment/list',
+				permission: 'AUDIT_RECRUITMENT'
 			}]
 		}, {
 			// 4. 业务运营
@@ -176,6 +179,11 @@ export default {
 				text: '优惠活动',
 				icon: 'admin-icons-table',
 				value: '/pages/coupon-activities/list'
+			}, {
+				menu_id: "coupon-issue-records",
+				text: '自动发券记录',
+				icon: 'admin-icons-table',
+				value: '/pages/user-coupons/list?auto=1'
 			}, {
 				menu_id: "user-coupons-list",
 				text: '用户优惠券',

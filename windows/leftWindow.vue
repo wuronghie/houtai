@@ -12,10 +12,10 @@
 		mapActions
 	} from 'vuex'
 	import config from '@/admin.config.js'
+	import { filterStaticMenuByAccess } from '@/js_sdk/utils/adminAccess.js'
 	export default {
 		data() {
 			return {
-				...config.sideBar,
 				field: 'url as value, name as text, menu_id, parent_id, sort, icon, permission',
 				currentMenu: '/'
 			}
@@ -24,6 +24,11 @@
 			...mapState('app', ['inited', 'navMenu', 'active']),
 			userInfo () {
 				return this.$uniIdPagesStore.store.userInfo
+			},
+			// 超管/普通管理员可见全部静态菜单；无后台角色则隐藏
+			staticMenu() {
+				const raw = (config.sideBar && config.sideBar.staticMenu) || []
+				return filterStaticMenuByAccess(raw, this.userInfo || {})
 			}
 		},
 

@@ -119,11 +119,34 @@
       submitForm(value) {
         // uni-datetime-picker 返回字符串，需要转时间戳（兼容 schema timestamp）
         const payload = { ...value }
+        if (payload.type === 'amount') {
+          payload.amount = Number(payload.amount)
+          payload.discount = null
+        } else if (payload.type === 'discount') {
+          payload.discount = Number(payload.discount)
+          payload.amount = null
+        }
+        // 空字符串转 null，避免最低消费被写成异常值
+        if (payload.min_spend === '' || payload.min_spend == null) {
+          payload.min_spend = null
+        } else {
+          payload.min_spend = Number(payload.min_spend)
+          if (!Number.isFinite(payload.min_spend) || payload.min_spend < 0) payload.min_spend = null
+        }
         if (payload.valid_from) {
-          payload.valid_from = new Date(payload.valid_from).getTime()
+          const from = new Date(payload.valid_from)
+          from.setHours(0, 0, 0, 0)
+          payload.valid_from = from.getTime()
+        } else {
+          payload.valid_from = null
         }
         if (payload.valid_to) {
-          payload.valid_to = new Date(payload.valid_to).getTime()
+          // 结束日按当天 23:59:59.999，避免 date picker 存成 0 点导致当天不可用
+          const to = new Date(payload.valid_to)
+          to.setHours(23, 59, 59, 999)
+          payload.valid_to = to.getTime()
+        } else {
+          payload.valid_to = null
         }
         return db.collection(dbCollectionName).add(payload).then(() => {
           uni.showToast({ title: '新增成功' })

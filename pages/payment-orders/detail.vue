@@ -41,8 +41,24 @@
           <text class="value">{{ getOrderTypeText(order.order_type) }}</text>
         </view>
         <view class="info-item">
-          <text class="label">订单金额：</text>
+          <text class="label">实付金额：</text>
           <text class="value amount">¥{{ formatAmount(order.amount || order.total_amount) }}</text>
+        </view>
+        <view class="info-item" v-if="order.original_amount || order.total_amount">
+          <text class="label">订单原价：</text>
+          <text class="value">¥{{ formatAmount(order.original_amount || order.total_amount || order.amount) }}</text>
+        </view>
+        <view class="info-item" v-if="Number(order.discount_amount || 0) > 0">
+          <text class="label">优惠抵扣：</text>
+          <text class="value discount">-¥{{ formatAmount(order.discount_amount) }}</text>
+        </view>
+        <view class="info-item" v-if="order.user_coupon_id">
+          <text class="label">优惠券记录：</text>
+          <text class="value">{{ order.user_coupon_id }}</text>
+        </view>
+        <view class="info-item" v-if="order.coupon_id">
+          <text class="label">优惠券模板：</text>
+          <text class="value">{{ order.coupon_name || order.coupon_id }}</text>
         </view>
         <view class="info-item">
           <text class="label">订单状态：</text>
@@ -157,12 +173,29 @@ export default {
           throw new Error(res.message || '加载失败')
         }
         this.order = res.data
+        await this.loadCouponName()
       } catch (e) {
         console.error('[payment-orders/detail]', e)
         uni.showToast({ title: e.message || '加载失败', icon: 'none' })
         this.order = null
       } finally {
         this.loading = false
+      }
+    },
+    async loadCouponName() {
+      if (!this.order || !this.order.coupon_id) return
+      try {
+        const db = uniCloud.database()
+        const res = await db.collection('coupons')
+          .doc(this.order.coupon_id)
+          .field('name')
+          .get()
+        const data = res.result && res.result.data && res.result.data[0]
+        if (data && data.name) {
+          this.$set(this.order, 'coupon_name', data.name)
+        }
+      } catch (e) {
+        console.warn('[payment-orders/detail] 查询优惠券名称失败:', e)
       }
     },
     goAppointment() {
@@ -274,6 +307,11 @@ export default {
 
 .amount {
   color: #f56c6c;
+  font-weight: 700;
+}
+
+.discount {
+  color: #ff6b01;
   font-weight: 700;
 }
 

@@ -40,7 +40,9 @@
 </template>
 
 <script>
-	const db = uniCloud.database()
+	
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+const db = uniCloud.database()
 	// 表查询配置
 	const dbOrderBy = 'create_date desc' // 排序字段
 	const dbSearchFields = ["user_id.username","user_id.nickname","type", "ip"] // 支持模糊搜索的字段列表
@@ -114,6 +116,7 @@
 			},
 			//批量删除
 			delTable() {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(this.selectedItems())
 			},
 			// 多选
@@ -121,6 +124,7 @@
 				this.selectedIndexs = e.detail.index
 			},
 			confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
 				this.$refs.udb.remove(id)
 			}
 		}

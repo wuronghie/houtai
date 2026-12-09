@@ -6,6 +6,8 @@
         <view class="uni-sub-title" v-if="teacherId">教师：{{ teacherName || '加载中...' }}（ID：{{ teacherId }}）</view>
       </view>
       <view class="uni-group">
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索昵称/用户名/教师ID/预约ID/流水ID" />
+        <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="goBack" v-if="teacherId">返回钱包列表</button>
         <button class="uni-button" type="default" size="mini" @click="goWalletList" v-if="!teacherId">教师钱包</button>
       </view>
@@ -16,6 +18,7 @@
         v-slot:default="{data,pagination,loading,error,options}" :options="options" loadtime="manual" @load="onqueryload">
         <uni-table ref="table" :loading="loading" :emptyText="error.message || '没有更多数据'" border stripe>
           <uni-tr>
+            <uni-th align="center">教师ID</uni-th>
             <uni-th align="center">类型</uni-th>
             <uni-th align="center">标题</uni-th>
             <uni-th align="center">金额</uni-th>
@@ -24,6 +27,7 @@
             <uni-th align="center">时间</uni-th>
           </uni-tr>
           <uni-tr v-for="(item,index) in data" :key="index">
+            <uni-td align="center" style="font-size:12px;word-break:break-all;">{{ item.teacher_id || '-' }}</uni-td>
             <uni-td align="center">{{ getTypeText(item.type) }}</uni-td>
             <uni-td align="left" style="font-size:12px;">{{ item.title || '-' }}</uni-td>
             <uni-td align="center" :style="{ color: (item.amount || 0) > 0 ? '#19be6b' : '#dd524d', fontWeight: 'bold' }">
@@ -43,6 +47,8 @@
 </template>
 
 <script>
+  import { resolveUserIdsByKeyword, pushUserIdMatchConditions } from '../../js_sdk/utils/userSearch.js';
+
   const db = uniCloud.database()
 
   export default {
@@ -51,6 +57,9 @@
         collectionList: 'teacher-transactions',
         teacherId: '',
         teacherName: '',
+        query: '',
+        nameSearchUserIds: [],
+        routeWhere: null,
         where: '',
         orderby: 'create_time desc',
         options: { pageSize: 20, pageCurrent: 1 }
@@ -59,7 +68,8 @@
     onLoad(options) {
       if (options.teacher_id) {
         this.teacherId = options.teacher_id
-        this.where = { teacher_id: options.teacher_id }
+        this.routeWhere = { teacher_id: options.teacher_id }
+        this.where = this.routeWhere
         this.loadTeacherName(options.teacher_id)
       }
     },
@@ -68,6 +78,32 @@
     },
     methods: {
       onqueryload() {},
+      getWhere() {
+        const dbCmd = db.command
+        const parts = []
+        if (this.routeWhere) parts.push(this.routeWhere)
+        const query = this.query.trim()
+        if (query) {
+          const orParts = [
+            { _id: query },
+            { teacher_id: query },
+            { appointment_id: query }
+          ]
+          pushUserIdMatchConditions(orParts, this.nameSearchUserIds, ['teacher_id'])
+          parts.push(dbCmd.or(orParts))
+        }
+        if (!parts.length) return ''
+        if (parts.length === 1) return parts[0]
+        return dbCmd.and(parts)
+      },
+      async search() {
+        const query = this.query.trim()
+        this.nameSearchUserIds = query ? await resolveUserIdsByKeyword(query) : []
+        this.where = this.getWhere()
+        this.$nextTick(() => {
+          this.loadData()
+        })
+      },
       loadData(clear = true) {
         this.$refs.udb.loadData({ clear })
       },

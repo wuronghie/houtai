@@ -6,7 +6,7 @@
         <view class="uni-sub-title"></view>
       </view>
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="请输入搜索内容" />
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索昵称/用户名/预约ID/预约号/用户ID" />
         <select class="uni-select clock-filter" v-model="clockFilter" @change="search" style="margin: 0 8px; padding: 4px 8px; border: 1px solid #d4d7dd; border-radius: 4px; height: 28px;">
           <option value="all">打卡状态：全部</option>
           <option value="not_started">未上课打卡</option>
@@ -15,14 +15,16 @@
         </select>
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable" v-if="$canDeleteData()">
+          批量删除{{ selectedIndexs.length ? `（${selectedIndexs.length}）` : '' }}
+        </button>
         <download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData" :type="exportExcel.type" :name="exportExcel.filename">
           <button class="uni-button" type="primary" size="mini">导出 Excel</button>
         </download-excel>
       </view>
     </view>
     <view class="uni-container">
-      <unicloud-db ref="udb" :collection="collectionList" field="appointment_no,type,course_type,parent_id,teacher_id,status,reject_reason,cancel_reason,notes,refund_status,total_amount,parent_paid,deposit_paid,create_time,date,start_time,class_started_at,class_ended_at,trial_result,has_review" :where="where" page-data="replace"
+      <unicloud-db ref="udb" :collection="collectionList" field="appointment_no,type,course_type,parent_id,teacher_id,status,reject_reason,cancel_reason,notes,refund_status,total_amount,parent_paid,deposit_paid,create_time,date,start_time,class_started_at,class_ended_at,trial_result,has_review,conversation_id" :where="where" page-data="replace"
         :orderby="orderby" :getcount="true" :page-size="options.pageSize" :page-current="options.pageCurrent"
         v-slot:default="{data,pagination,loading,error,options}" :options="options" loadtime="manual" @load="onqueryload">
         <view v-if="loading" class="loading-container">
@@ -35,8 +37,21 @@
           <text>暂无数据</text>
         </view>
         <view v-else class="appointment-list">
-          <uni-card v-for="(item,index) in data" :key="index" :title="`预约号：${item.appointment_no}`" :is-shadow="true" is-full class="appointment-card">
+          <view class="batch-bar">
+            <label class="batch-check" @click.stop="toggleSelectAll(data)">
+              <checkbox :checked="isAllSelected(data)" color="#2979ff" />
+              <text class="batch-check-text">全选本页</text>
+            </label>
+            <text class="batch-selected-text">已选 {{ selectedIndexs.length }} 项</text>
+          </view>
+          <uni-card v-for="(item,index) in data" :key="item._id || index" :is-shadow="true" is-full class="appointment-card" :class="{ 'appointment-card-selected': isSelected(index) }">
             <view class="card-content">
+              <view class="card-header-row">
+                <label class="card-check" @click.stop="toggleSelect(index)">
+                  <checkbox :checked="isSelected(index)" color="#2979ff" />
+                </label>
+                <text class="card-title">预约号：{{ item.appointment_no || '-' }}</text>
+              </view>
               <!-- 基本信息 -->
               <view class="info-section">
                 <view class="info-row">
@@ -103,7 +118,8 @@
               <!-- 操作按钮 -->
               <view class="action-section">
                 <button @click="viewDetail(item._id)" class="action-btn detail-btn" size="mini" type="default">查看详情</button>
-                <button @click="viewOrder(item._id)" class="action-btn order-btn" size="mini" type="primary">查看订单</button>
+                <button @click="viewChat(item)" class="action-btn chat-btn" size="mini" type="primary">聊天记录</button>
+                <button @click="viewOrder(item._id)" class="action-btn order-btn" size="mini" type="default">查看订单</button>
                 <button v-if="item.refund_status === 'pending' || item.refund_status === 'processing' || item.status === 'refunding'" 
                         @click="navigateToRefundReview(item._id)" 
                         class="action-btn refund-btn" 
@@ -123,12 +139,14 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere } from '../../js_sdk/validator/appointments.js';
+  
+import { requireDeleteAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { enumConverter, filterToWhere } from '../../js_sdk/validator/appointments.js';
+  import { resolveUserIdsByKeyword } from '../../js_sdk/utils/userSearch.js';
 
   const db = uniCloud.database()
   // 表查询配置
   const dbOrderBy = '' // 排序字段
-  const dbSearchFields = [] // 模糊搜索字段，支持模糊搜索的字段列表。联表查询格式: 主表字段名.副表字段名，例如用户表关联角色表 role.role_name
   // 分页配置
   const pageSize = 20
   const pageCurrent = 1
@@ -231,7 +249,10 @@
         },
         exportExcelData: [],
         parentNameMap: {},
-        teacherNameMap: {}
+        teacherNameMap: {},
+        // 昵称搜索反查到的用户ID（家长/教师）
+        nameSearchQuery: '',
+        nameSearchUserIds: []
       }
     },
     onLoad(options) {
@@ -246,13 +267,17 @@
     },
     onReady() {
       // 外部带入的筛选要在首次加载前合成 where
-      const newWhere = this.getWhere()
-      this.where = newWhere
+      this.where = this.getWhere()
       this.$nextTick(() => {
         this.$refs.udb.loadData()
       })
     },
     methods: {
+      getResultList(res) {
+        if (res && Array.isArray(res.data)) return res.data
+        if (res && res.result && Array.isArray(res.result.data)) return res.result.data
+        return []
+      },
       formatShortTime(ts) {
         if (!ts) return ''
         const d = new Date(Number(ts))
@@ -261,6 +286,7 @@
         return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
       },
       async onqueryload(data) {
+        this.selectedIndexs = []
         this.exportExcelData = data || []
         this.parentNameMap = {}
         this.teacherNameMap = {}
@@ -270,13 +296,13 @@
         try {
           if (teacherIds.length) {
             const tr = await db.collection('teacher-profiles').where({ teacher_id: dbCmd.in(teacherIds) }).field('teacher_id,display_name').get()
-            const tList = tr.result?.data || tr.data || []
+            const tList = this.getResultList(tr)
             tList.forEach(p => { this.teacherNameMap[p.teacher_id] = p.display_name || p.teacher_id })
           }
           const allIds = [...new Set([...parentIds, ...teacherIds])]
           if (allIds.length) {
             const ur = await db.collection('uni-id-users').where({ _id: dbCmd.in(allIds) }).field('_id,nickname,username').get()
-            const uList = ur.result?.data || ur.data || []
+            const uList = this.getResultList(ur)
             uList.forEach(u => {
               const name = u.nickname || u.username || u._id
               if (parentIds.includes(u._id)) this.parentNameMap[u._id] = name
@@ -287,32 +313,70 @@
           console.error('fetch names', e)
         }
       },
-      getWhere() {
-        const conditions = []
-        const query = this.query.trim()
-        if (query && dbSearchFields.length) {
-          const queryRe = new RegExp(query, 'i')
-          conditions.push('(' + dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ') + ')')
-        }
-        // 打卡状态过滤（unicloud-db 的字符串 where 表达式语法）
+      getClockWhere() {
+        const dbCmd = db.command
         switch (this.clockFilter) {
           case 'not_started':
-            conditions.push('class_started_at == null')
-            break
+            return dbCmd.or([
+              { class_started_at: dbCmd.exists(false) },
+              { class_started_at: null }
+            ])
           case 'started_not_ended':
-            conditions.push('class_started_at != null && class_ended_at == null')
-            break
+            return dbCmd.and([
+              { class_started_at: dbCmd.neq(null) },
+              dbCmd.or([
+                { class_ended_at: dbCmd.exists(false) },
+                { class_ended_at: null }
+              ])
+            ])
           case 'all_clocked':
-            conditions.push('class_started_at != null && class_ended_at != null')
-            break
+            return dbCmd.and([
+              { class_started_at: dbCmd.neq(null) },
+              { class_ended_at: dbCmd.neq(null) }
+            ])
           default:
-            break
+            return ''
         }
-        return conditions.join(' && ')
       },
-      search() {
-        const newWhere = this.getWhere()
-        this.where = newWhere
+      getWhere() {
+        const dbCmd = db.command
+        const parts = []
+        const query = this.query.trim()
+        if (query) {
+          const queryRe = new RegExp(query, 'i')
+          // 用户ID/_id 用精确匹配（正则对文档ID常匹配失败）；预约号保留模糊
+          const searchParts = [
+            { _id: query },
+            { appointment_no: query },
+            { appointment_no: queryRe },
+            { parent_id: query },
+            { teacher_id: query }
+          ]
+          if (this.nameSearchQuery === query && this.nameSearchUserIds.length) {
+            searchParts.push({ parent_id: dbCmd.in(this.nameSearchUserIds) })
+            searchParts.push({ teacher_id: dbCmd.in(this.nameSearchUserIds) })
+          }
+          parts.push(dbCmd.or(searchParts))
+        }
+        const clockWhere = this.getClockWhere()
+        if (clockWhere) parts.push(clockWhere)
+        if (!parts.length) return ''
+        if (parts.length === 1) return parts[0]
+        return dbCmd.and(parts)
+      },
+      async search() {
+        const query = this.query.trim()
+        this.nameSearchQuery = query
+        // 输入已是完整用户ID时，直接用于 parent_id/teacher_id 精确匹配，不必再反查昵称
+        const looksLikeUserId = /^[a-zA-Z0-9_-]{16,}$/.test(query)
+        if (!query) {
+          this.nameSearchUserIds = []
+        } else if (looksLikeUserId) {
+          this.nameSearchUserIds = [query]
+        } else {
+          this.nameSearchUserIds = await resolveUserIdsByKeyword(query)
+        }
+        this.where = this.getWhere()
         this.$nextTick(() => {
           this.loadData()
         })
@@ -323,8 +387,7 @@
         })
       },
       onPageChanged(e) {
-        this.selectedIndexs.length = 0
-        this.$refs.table.clearSelection()
+        this.selectedIndexs = []
         this.$refs.udb.loadData({
           current: e.current
         })
@@ -340,27 +403,58 @@
           }
         })
       },
+      isSelected(index) {
+        return this.selectedIndexs.indexOf(index) > -1
+      },
+      isAllSelected(data) {
+        const list = data || []
+        return list.length > 0 && this.selectedIndexs.length === list.length
+      },
+      toggleSelect(index) {
+        const pos = this.selectedIndexs.indexOf(index)
+        if (pos > -1) {
+          this.selectedIndexs.splice(pos, 1)
+        } else {
+          this.selectedIndexs.push(index)
+          this.selectedIndexs.sort((a, b) => a - b)
+        }
+      },
+      toggleSelectAll(data) {
+        const list = data || []
+        if (!list.length) {
+          this.selectedIndexs = []
+          return
+        }
+        if (this.isAllSelected(list)) {
+          this.selectedIndexs = []
+        } else {
+          this.selectedIndexs = list.map((_, index) => index)
+        }
+      },
       // 多选处理
       selectedItems() {
-        var dataList = this.$refs.udb.dataList
-        return this.selectedIndexs.map(i => dataList[i]._id)
+        var dataList = this.$refs.udb.dataList || []
+        return this.selectedIndexs.map(i => dataList[i] && dataList[i]._id).filter(Boolean)
       },
       // 批量删除
       delTable() {
-        this.$refs.udb.remove(this.selectedItems(), {
-          success:(res) => {
-            this.$refs.table.clearSelection()
+        if (!requireDeleteAccess(this)) return
+        const ids = this.selectedItems()
+        if (!ids.length) {
+          uni.showToast({ title: '请先勾选预约', icon: 'none' })
+          return
+        }
+        this.$refs.udb.remove(ids, {
+          success: () => {
+            this.selectedIndexs = []
           }
         })
       },
-      // 多选
-      selectionChange(e) {
-        this.selectedIndexs = e.detail.index
-      },
       confirmDelete(id) {
+        if (!requireDeleteAccess(this)) return
         this.$refs.udb.remove(id, {
-          success:(res) => {
-            this.$refs.table.clearSelection()
+          success: () => {
+            this.selectedIndexs = []
           }
         })
       },
@@ -396,6 +490,14 @@
       },
       viewDetail(appointmentId) {
         this.navigateTo('./detail?id=' + appointmentId, false)
+      },
+      viewChat(item) {
+        if (!item || !item._id) return
+        const query = [`appointment_id=${item._id}`]
+        if (item.conversation_id) query.push(`conversation_id=${item.conversation_id}`)
+        if (item.teacher_id) query.push(`teacher_id=${item.teacher_id}`)
+        if (item.parent_id) query.push(`parent_id=${item.parent_id}`)
+        uni.navigateTo({ url: `/pages/chat-conversations/messages?${query.join('&')}` })
       },
       viewOrder(appointmentId) {
         this.navigateTo('./order-list?appointment_id=' + appointmentId, false)
@@ -498,6 +600,52 @@
   display: flex;
   flex-direction: column;
   gap: 20rpx;
+}
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 20rpx;
+  background: #fff;
+  border-radius: 12rpx;
+  margin-bottom: 8rpx;
+}
+
+.batch-check,
+.card-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  cursor: pointer;
+}
+
+.batch-check-text {
+  font-size: 26rpx;
+  color: #333;
+}
+
+.batch-selected-text {
+  font-size: 24rpx;
+  color: #999;
+}
+
+.card-header-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #222;
+}
+
+.appointment-card-selected {
+  border: 2rpx solid #2979ff;
+  border-radius: 12rpx;
 }
 
 .appointment-card {

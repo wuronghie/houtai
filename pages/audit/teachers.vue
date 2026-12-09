@@ -58,7 +58,7 @@
 					</view>
 				</view>
 				<view class="search-group">
-					<input v-model.trim="filter.keyword" class="filter-input" placeholder="搜索姓名 / 手机号"
+					<input v-model.trim="filter.keyword" class="filter-input" placeholder="搜索姓名 / 昵称 / 用户名 / 手机号"
 						@confirm="loadList" />
 					<select v-model="filter.subject" class="filter-select" @change="loadList">
 						<option value="">全部科目</option>
@@ -96,8 +96,8 @@
 						<checkbox :checked="selectedIds.includes(item._id)" class="select-check"
 							@click.stop="toggleSelect(item._id)"></checkbox>
 						<view class="avatar-wrap">
-							<image class="teacher-avatar" :src="item.avatar || defaultAvatar" mode="aspectFill"
-								@click.stop="previewImages([item.avatar], 0)" />
+							<image class="teacher-avatar" :src="displayImageUrl(item.avatar, defaultAvatar)" mode="aspectFill"
+								@click.stop="previewImages([displayImageUrl(item.avatar, defaultAvatar)], 0)" />
 							<text v-if="!item.avatar" class="avatar-missing">未上传</text>
 						</view>
 						<view class="teacher-brief">
@@ -148,7 +148,7 @@
 							<text class="body-value">{{ getExperienceYears(item) }} 年</text>
 						</view>
 						<view class="body-col">
-							<text class="body-label">院校</text>
+							<text class="body-label">是否在读</text>
 							<text class="body-value">{{ item.school || '-' }}</text>
 						</view>
 						<view class="body-col">
@@ -201,7 +201,7 @@
 					<view v-else-if="detailData" class="detail-content">
 						<view class="detail-hero">
 							<view class="avatar-wrap">
-								<image class="detail-avatar" :src="detailData.avatar || defaultAvatar" mode="aspectFill"
+								<image class="detail-avatar" :src="displayImageUrl(detailData.avatar, defaultAvatar)" mode="aspectFill"
 									@click.stop="previewImages([detailData.avatar], 0)" />
 								<text v-if="!detailData.avatar" class="avatar-missing">未上传</text>
 							</view>
@@ -235,7 +235,7 @@
 								detailData.hourly_rate || 0 }}/小时</text></view>
 							<view class="detail-item"><text class="detail-item-label">教龄</text><text class="detail-item-value">{{
 								getExperienceYears(detailData) }} 年</text></view>
-							<view class="detail-item"><text class="detail-item-label">院校</text><text class="detail-item-value">{{
+							<view class="detail-item"><text class="detail-item-label">是否在读</text><text class="detail-item-value">{{
 								detailData.school || '-' }}</text></view>
 							<view class="detail-item"><text class="detail-item-label">资历</text><text class="detail-item-value">{{
 								detailData.experience || '-' }}</text></view>
@@ -285,6 +285,11 @@
 </template>
 
 <script>
+import { resolveUserIdsByKeyword } from '../../js_sdk/utils/userSearch.js'
+import { displayImageUrl } from '../../js_sdk/utils/cloudFile.js'
+import { requireAuditAccess } from '@/js_sdk/utils/requireAuditAccess.js'
+import { PERMISSION } from '@/js_sdk/utils/adminAccess.js'
+
 const db = uniCloud.database()
 const dbCmd = db.command
 
@@ -310,6 +315,7 @@ export default {
 				subject: '',
 				sort: 'update_time_desc'
 			},
+			nameSearchUserIds: [],
 			loading: false,
 			list: [],
 			selectedIds: [],
@@ -328,12 +334,14 @@ export default {
 		}
 	},
 	onLoad(options) {
+		if (!requireAuditAccess(this, PERMISSION.AUDIT_TEACHER)) return
 		if (options && options.status && ['pending', 'approved', 'rejected', 'all'].indexOf(options.status) >= 0) {
 			this.activeTab = options.status
 		}
 		this.loadAll()
 	},
 	methods: {
+		displayImageUrl,
 		auditStatusText(status) {
 			if (status === 'approved') return '已通过'
 			if (status === 'rejected') return '已驳回'
@@ -361,7 +369,7 @@ export default {
 				else if (q.image) arr.push(q.image)
 				else if (Array.isArray(q.images)) arr.push(...q.images.filter(Boolean))
 			})
-			return arr.filter(Boolean)
+			return arr.filter(Boolean).map(url => displayImageUrl(url)).filter(Boolean)
 		},
 		formatDate(t) {
 			if (!t) return '-'
@@ -391,12 +399,17 @@ export default {
 			}
 			if (this.filter.keyword) {
 				const kw = this.filter.keyword
-				const reg = new RegExp(this.escapeReg(kw))
-				// 同时匹配姓名或联系手机号
-				conds._keywordOr = dbCmd.or([
+				const reg = new RegExp(this.escapeReg(kw), 'i')
+				const orConds = [
 					{ display_name: reg },
-					{ contact_mobile: reg }
-				])
+					{ real_name: reg },
+					{ contact_mobile: reg },
+					{ teacher_id: reg }
+				]
+				if (this.nameSearchUserIds.length) {
+					orConds.push({ teacher_id: dbCmd.in(this.nameSearchUserIds) })
+				}
+				conds._keywordOr = dbCmd.or(orConds)
 			}
 			return conds
 		},
@@ -410,6 +423,14 @@ export default {
 		},
 		escapeReg(s) {
 			return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+		},
+		async resolveKeywordUserIds() {
+			const kw = String(this.filter.keyword || '').trim()
+			if (!kw) {
+				this.nameSearchUserIds = []
+				return
+			}
+			this.nameSearchUserIds = await resolveUserIdsByKeyword(kw, { includeTeacherProfiles: false })
 		},
 		getOrderBy() {
 			switch (this.filter.sort) {
@@ -471,6 +492,7 @@ export default {
 		async loadList(withLoading = true) {
 			if (withLoading) this.loading = true
 			try {
+				await this.resolveKeywordUserIds()
 				const where = this.finalizeWhere(this.buildWhere())
 				const orderBy = this.getOrderBy()
 				const countRes = await db.collection('teacher-profiles').where(where).count()

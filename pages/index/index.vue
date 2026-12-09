@@ -21,6 +21,18 @@
 				color="#f56c6c"
 				:text="errorMessage" />
 
+			<view
+				v-if="hasPayoutAlert"
+				class="payout-alert"
+				@click="gotoPayoutAlert"
+			>
+				<view class="payout-alert-main">
+					<text class="payout-alert-title">打款失败待处理</text>
+					<text class="payout-alert-text">{{ payoutAlertText }}</text>
+				</view>
+				<text class="payout-alert-link">立即处理 ></text>
+			</view>
+
 			<!-- 核心指标卡片 -->
 			<view class="metric-grid">
 				<view class="metric-card metric-card-primary">
@@ -101,6 +113,25 @@
 				</view>
 			</view>
 
+			<view class="metric-grid metric-grid-sm metric-finance">
+				<view
+					class="metric-mini"
+					:class="{ 'metric-mini-warning': payoutFailCount > 0 }"
+					@click="goto('/pages/payout-failures/list')"
+				>
+					<view class="metric-mini-label">打款失败</view>
+					<view class="metric-mini-value">{{ formatNumber(payoutFailCount) }}</view>
+				</view>
+				<view class="metric-mini">
+					<view class="metric-mini-label">累计流水</view>
+					<view class="metric-mini-value">¥{{ formatAmount(metrics.cumulativeFlow) }}</view>
+				</view>
+				<view class="metric-mini">
+					<view class="metric-mini-label">累计平台收入</view>
+					<view class="metric-mini-value">¥{{ formatAmount(metrics.cumulativePlatformIncome) }}</view>
+				</view>
+			</view>
+
 			<!-- 趋势图区 -->
 			<view class="chart-grid">
 				<view class="chart-card">
@@ -134,6 +165,14 @@
 					<view class="shortcut-item" @click="goto('/pages/audit/teachers')">
 						<view class="shortcut-icon shortcut-icon-warning">教</view>
 						<text class="shortcut-text">教师审核</text>
+					</view>
+					<view class="shortcut-item" @click="goto('/pages/refunds/list')">
+						<view class="shortcut-icon shortcut-icon-warning">退</view>
+						<text class="shortcut-text">退款审核</text>
+					</view>
+					<view class="shortcut-item" @click="gotoPayoutAlert">
+						<view class="shortcut-icon shortcut-icon-warning">款</view>
+						<text class="shortcut-text">打款失败</text>
 					</view>
 					<view class="shortcut-item" @click="goto('/pages/recruitment/list')">
 						<view class="shortcut-icon shortcut-icon-info">招</view>
@@ -183,7 +222,7 @@
 							@click="gotoTeacherAudit(item)"
 						>
 							<view class="pending-avatar">
-								<image v-if="item.avatar" :src="item.avatar" mode="aspectFill" class="pending-avatar-img" />
+								<image v-if="item.avatar" :src="displayImageUrl(item.avatar)" mode="aspectFill" class="pending-avatar-img" />
 								<text v-else class="pending-avatar-text">{{ getInitial(item.display_name) }}</text>
 							</view>
 							<view class="pending-info">
@@ -213,7 +252,7 @@
 								<text class="pending-avatar-text">家</text>
 							</view>
 							<view class="pending-info">
-								<view class="pending-name">{{ item.display_name || '家长招募' }}</view>
+								<view class="pending-name">{{ item.parent_label || (item.student_name ? item.student_name + '家长' : '家长') }}</view>
 								<view class="pending-sub">{{ getRecruitmentSub(item) }}</view>
 							</view>
 							<view class="pending-time">{{ formatRelativeTime(item.create_time) }}</view>
@@ -230,6 +269,7 @@
 </template>
 
 <script>
+import { displayImageUrl } from '../../js_sdk/utils/cloudFile.js'
 const EMPTY_METRICS = {
 	totalUsers: 0,
 	todayNewUsers: 0,
@@ -245,7 +285,12 @@ const EMPTY_METRICS = {
 	studentRecruitmentFemaleCount: 0,
 	needClockInCount: 0,
 	needClockOutCount: 0,
-	overdueClockOutCount: 0
+	overdueClockOutCount: 0,
+	cumulativeFlow: 0,
+	cumulativePlatformIncome: 0,
+	payoutFailCount: 0,
+	teacherPayPendingCount: 0,
+	merchantFundFailCount: 0
 }
 
 const CHART_COLORS = ['#2979ff', '#19be6b', '#ff9500', '#dd524d']
@@ -310,6 +355,21 @@ export default {
 		hasTrendData() {
 			return Array.isArray(this.trend) && this.trend.length > 0
 		},
+		payoutFailCount() {
+			return Number(this.metrics.payoutFailCount || this.metrics.merchantFundFailCount || 0)
+		},
+		teacherPayPendingCount() {
+			return Number(this.metrics.teacherPayPendingCount || 0)
+		},
+		hasPayoutAlert() {
+			return this.payoutFailCount > 0 || this.teacherPayPendingCount > 0
+		},
+		payoutAlertText() {
+			const parts = []
+			if (this.payoutFailCount > 0) parts.push(`${this.payoutFailCount} 笔教师打款失败`)
+			if (this.teacherPayPendingCount > 0) parts.push(`${this.teacherPayPendingCount} 笔退款课酬待补打`)
+			return parts.length ? `${parts.join('，')}，请及时处理` : ''
+		},
 		newUserChartData() {
 			if (!this.hasTrendData) return {}
 			return {
@@ -335,6 +395,7 @@ export default {
 		this.refreshAll()
 	},
 	methods: {
+		displayImageUrl,
 		refreshAll() {
 			this.loadMetrics()
 			this.loadTrend()
@@ -413,6 +474,13 @@ export default {
 				}
 			})
 		},
+		gotoPayoutAlert() {
+			if (this.payoutFailCount > 0) {
+				this.goto('/pages/payout-failures/list')
+				return
+			}
+			this.goto('/pages/refunds/list?status=teacher_pay_pending')
+		},
 		gotoTeacherAudit() {
 			this.goto('/pages/audit/teachers')
 		},
@@ -454,6 +522,13 @@ export default {
 			const parts = []
 			if (item.subject) parts.push('科目：' + item.subject)
 			if (item.student_grade) parts.push('年级：' + item.student_grade)
+			const min = Number(item.budget_min)
+			const max = Number(item.budget_max)
+			if (Number.isFinite(min) && min > 0 && Number.isFinite(max) && max > 0) {
+				parts.push(`${min}-${max}元/小时`)
+			} else if (Number.isFinite(min) && min > 0) {
+				parts.push(`${min}元/小时起`)
+			}
 			return parts.length ? parts.join(' / ') : '暂无详情'
 		},
 		formatRelativeTime(ts) {
@@ -517,6 +592,45 @@ export default {
 
 .dashboard-error {
 	margin-bottom: 16px;
+}
+
+.payout-alert {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 16px;
+	padding: 14px 16px;
+	background: #fef0f0;
+	border: 1px solid #fbc4c4;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.payout-alert-main {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.payout-alert-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: #c45656;
+}
+
+.payout-alert-text {
+	font-size: 13px;
+	line-height: 1.5;
+	color: #f56c6c;
+}
+
+.payout-alert-link {
+	flex-shrink: 0;
+	font-size: 13px;
+	color: #f56c6c;
+	font-weight: 600;
 }
 
 .metric-grid {
